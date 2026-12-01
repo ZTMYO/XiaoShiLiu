@@ -83,7 +83,7 @@ const postsCrudConfig = {
 
   // 创建前的自定义验证和处理
   beforeCreate: async (data, req) => {
-    const { user_id, images, image_urls, tags, video_upload, video, video_url, cover_url } = data
+    const { user_id, images, tags, video_upload, video, video_url, cover_url } = data
 
     // 检查用户是否存在
     const [userResult] = await pool.execute('SELECT id FROM users WHERE id = ?', [String(user_id)])
@@ -99,7 +99,6 @@ const postsCrudConfig = {
     // 保存关联数据到req对象，供afterCreate使用
     req._postData = {
       images,
-      image_urls,
       tags,
       video_upload,
       video,
@@ -108,7 +107,6 @@ const postsCrudConfig = {
     }
 
     // 删除不属于posts表的字段
-    delete data.image_urls
     delete data.images
     delete data.tags
     delete data.video_upload
@@ -123,9 +121,9 @@ const postsCrudConfig = {
   afterCreate: async (postId, data, req) => {
     // 从req._postData获取关联数据（在beforeCreate中保存的）
     const postData = req._postData || {}
-    const { images, image_urls, tags } = postData
+    const { images, tags } = postData
     // 处理图片信息
-    if (images !== undefined || image_urls !== undefined) {
+    if (images !== undefined) {
       // 收集所有有效的图片URL
       const allImages = []
       // 处理images字段
@@ -143,15 +141,6 @@ const postsCrudConfig = {
             }
           }
         }
-      }
-
-      // 处理image_urls字段
-      if (image_urls && Array.isArray(image_urls)) {
-        const validUrls = image_urls.filter(url =>
-          url &&
-          typeof url === 'string'
-        )
-        allImages.push(...validUrls)
       }
 
       // 插入图片
@@ -253,24 +242,15 @@ const postsCrudConfig = {
 
   // 更新后的处理（处理图片和标签）
   afterUpdate: async (postId, data, req) => {
-    const { images, image_urls, tags } = data
+    const { images, tags } = data
 
     // 更新图片信息
-    if (images !== undefined || image_urls !== undefined) {
+    if (images !== undefined) {
       // 删除原有图片
       await pool.execute('DELETE FROM post_images WHERE post_id = ?', [String(postId)])
 
       // 使用Set来避免重复的图片URL
       const allImagesSet = new Set()
-
-      // 处理image_urls字段
-      if (image_urls && Array.isArray(image_urls)) {
-        for (const url of image_urls) {
-          if (url && typeof url === 'string') {
-            allImagesSet.add(url)
-          }
-        }
-      }
 
       // 处理images字段
       if (images && Array.isArray(images)) {
@@ -502,7 +482,7 @@ const postsCrudConfig = {
         }
       } else {
         // 图文笔记：获取图片信息
-        const [images] = await pool.execute('SELECT image_url FROM post_images WHERE post_id = ?', [String(postId)])
+        const [images] = await pool.execute('SELECT image_url FROM post_images WHERE post_id = ? ORDER BY id', [String(postId)])
         post.images = images.map(img => img.image_url)
       }
 
@@ -658,7 +638,7 @@ const postsCrudConfig = {
         const postIds = posts.map(p => p.id)
 
         // 批量获取图片
-        const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?)', [postIds])
+        const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?) ORDER BY post_id, id', [postIds])
         const imageMap = {}
         images.forEach(img => {
           if (!imageMap[img.post_id]) imageMap[img.post_id] = []

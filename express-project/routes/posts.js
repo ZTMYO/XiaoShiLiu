@@ -63,7 +63,7 @@ router.get('/', optionalAuth, async (req, res) => {
         videos.forEach(v => { videoMap[v.post_id] = v; });
 
         // 批量获取图片信息
-        const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?)', [postIds]);
+        const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?) ORDER BY post_id, id', [postIds]);
         const imageMap = {};
         images.forEach(img => {
           if (!imageMap[img.post_id]) imageMap[img.post_id] = [];
@@ -255,7 +255,7 @@ router.get('/', optionalAuth, async (req, res) => {
       videos.forEach(v => { videoMap[v.post_id] = v; });
 
       // 批量获取图片信息
-      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?)', [postIds]);
+      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?) ORDER BY post_id, id', [postIds]);
       const imageMap = {};
       images.forEach(img => {
         if (!imageMap[img.post_id]) imageMap[img.post_id] = [];
@@ -417,7 +417,7 @@ router.get('/following', authenticateToken, async (req, res) => {
       videos.forEach(v => { videoMap[v.post_id] = v; });
 
       // 批量获取图片信息
-      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?)', [postIds]);
+      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?) ORDER BY post_id, id', [postIds]);
       const imageMap = {};
       images.forEach(img => {
         if (!imageMap[img.post_id]) imageMap[img.post_id] = [];
@@ -517,7 +517,7 @@ router.get('/:id', optionalAuth, async (req, res) => {
     // 根据帖子类型获取对应的媒体文件
     if (post.type === 1) {
       // 图文类型：获取图片
-      const [images] = await pool.execute('SELECT image_url FROM post_images WHERE post_id = ?', [postId]);
+      const [images] = await pool.execute('SELECT image_url FROM post_images WHERE post_id = ? ORDER BY id', [postId]);
       post.images = images.map(img => img.image_url);
     } else if (post.type === 2) {
       // 视频类型：获取视频
@@ -786,7 +786,7 @@ router.get('/search', optionalAuth, async (req, res) => {
       const postIds = rows.map(p => p.id);
 
       // 批量获取图片信息
-      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?)', [postIds]);
+      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?) ORDER BY post_id, id', [postIds]);
       const imageMap = {};
       images.forEach(img => {
         if (!imageMap[img.post_id]) imageMap[img.post_id] = [];

@@ -36,7 +36,6 @@ const formData = ref({
   category: '',
   tags: [],
   images: [],
-  image_urls: [],
   type: 1  // 添加type字段，默认为1（图文笔记）
 })
 
@@ -115,7 +114,7 @@ const formFields = computed(() => {
   } else {
     // 图文笔记：添加多图上传字段
     baseFields.push({
-      key: 'image_urls',
+      key: 'images',
       label: '图片',
       type: 'multi-image-upload',
       maxImages: 9
@@ -156,7 +155,6 @@ const processPostData = (data) => {
     category: data.category || '',
     tags: data.tags || [],
     images: [],
-    image_urls: [],
     video_url: data.video_url || '',
     cover_url: data.cover_url || '',
     video_upload: null,
@@ -179,7 +177,7 @@ const processPostData = (data) => {
   // 处理图片数据
   if (data.images) {
     const images = Array.isArray(data.images) ? data.images : []
-    newData.image_urls = images.filter(url => url)
+    newData.images = images.filter(url => url)
   }
 
   // 处理视频数据 - 如果有视频URL，构造video_upload对象用于组件显示
@@ -341,7 +339,7 @@ const savePost = async (processedData) => {
       postData.images = [] // 视频笔记清空images字段
     } else {
       // 图文笔记：处理图片数据
-      postData.images = processedData.image_urls || []
+      postData.images = processedData.images || []
       postData.video = null // 图文笔记清空video字段
     }
 

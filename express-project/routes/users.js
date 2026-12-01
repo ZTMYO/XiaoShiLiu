@@ -318,7 +318,7 @@ router.get('/:id/posts', optionalAuth, async (req, res) => {
       videos.forEach(v => { videoMap[v.post_id] = v; });
 
       // 批量获取图片信息
-      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?)', [postIds]);
+      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?) ORDER BY post_id, id', [postIds]);
       const imageMap = {};
       images.forEach(img => {
         if (!imageMap[img.post_id]) imageMap[img.post_id] = [];
@@ -437,7 +437,7 @@ router.get('/:id/collections', optionalAuth, async (req, res) => {
       videos.forEach(v => { videoMap[v.post_id] = v; });
 
       // 批量获取图片信息
-      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?)', [postIds]);
+      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?) ORDER BY post_id, id', [postIds]);
       const imageMap = {};
       images.forEach(img => {
         if (!imageMap[img.post_id]) imageMap[img.post_id] = [];
@@ -556,7 +556,7 @@ router.get('/:id/likes', optionalAuth, async (req, res) => {
       videos.forEach(v => { videoMap[v.post_id] = v; });
 
       // 批量获取图片信息
-      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?)', [postIds]);
+      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?) ORDER BY post_id, id', [postIds]);
       const imageMap = {};
       images.forEach(img => {
         if (!imageMap[img.post_id]) imageMap[img.post_id] = [];
