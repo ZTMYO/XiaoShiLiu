@@ -144,11 +144,11 @@ router.post('/', authenticateToken, async (req, res) => {
       return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '笔记不存在' });
     }
 
-    // 如果是回复评论，验证父评论是否存在
+    // 如果是回复评论，验证父评论存在且属于同一笔记
     if (parent_id) {
-      const [parentRows] = await pool.execute('SELECT id FROM comments WHERE id = ?', [parent_id.toString()]);
+      const [parentRows] = await pool.execute('SELECT id FROM comments WHERE id = ? AND post_id = ?',[parent_id.toString(), post_id.toString()]);
       if (parentRows.length === 0) {
-        return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '父评论不存在' });
+        return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '父评论不存在或不属于该笔记' });
       }
     }
 

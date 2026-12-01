@@ -930,11 +930,11 @@ const commentsCrudConfig = {
       return { isValid: false, message: '笔记不存在' }
     }
 
-    // 如果是回复评论，检查父评论是否存在
+    // 如果是回复评论，检查父评论存在且属于同一笔记
     if (parent_id) {
-      const [parentResult] = await pool.execute('SELECT id FROM comments WHERE id = ?', [String(parent_id)])
+      const [parentResult] = await pool.execute('SELECT id FROM comments WHERE id = ? AND post_id = ?',[String(parent_id), String(post_id)])
       if (parentResult.length === 0) {
-        return { isValid: false, message: '父评论不存在' }
+        return { isValid: false, message: '父评论不存在或不属于该笔记' }
       }
     }
 
