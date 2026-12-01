@@ -2499,6 +2499,8 @@ The notification system supports the following types:
 | page | int | No | Page number, default 1 |
 | limit | int | No | Number of items per page, default 20 |
 
+> When both `FEATURE_RAG` and `FEATURE_SEMANTIC_SEARCH` are enabled and the RAG service is available, image/text search runs server-side retrieval that prioritizes article title/tags/category, then body semantics, with images only as a supplement. The response shape is unchanged, so the frontend does not need a mode switch. If the RAG service is unavailable or returns no hits, the backend silently falls back to keyword SQL. `tag` still filters the current candidate set, and `tagStats` is weighted by candidate rank.
+
 **Response Example**:
 ```json
 {
@@ -3585,6 +3587,29 @@ Administrator interfaces use JWT authentication:
 - When a violation is confirmed, the post is set to `status=2` (pending review) and the comment to `status=0` (pending review), and an audit record (audit table type=3/4, source=2) is written for a second review by admins
 - When confirmed clean, the ticket is closed without changing the target content
 - An already-handled ticket cannot be processed again
+
+#### 17.4 AI Settings
+**API Endpoint**: `GET /api/admin/ai/settings`
+**Authentication Required**: Yes (admin)
+
+Returns the current AI feature flags, RAG service URL/query parameters, service health, and summaries from `ai_usage_logs` / `post_index_jobs`. The query model is fixed to DashScope `qwen3-vl-embedding`.
+
+**API Endpoint**: `PUT /api/admin/ai/settings`
+**Authentication Required**: Yes (admin)
+
+**Request Parameters**:
+| Parameter | Type | Required | Description |
+|------|------|------|------|
+| features.rag | boolean | No | RAG master switch |
+| features.semanticSearch | boolean | No | Hybrid search switch |
+| features.qa | boolean | No | Retrieval QA switch (pending integration) |
+| features.semanticModeration | boolean | No | Semantic moderation switch (pending integration) |
+| features.aiContent | boolean | No | AI-assisted authoring switch (pending integration) |
+| rag.serviceUrl | string | No | RAG service URL; must be http/https |
+| rag.timeoutMs | int | No | 1000–60000 milliseconds |
+| rag.topK | int | No | 1–50 |
+
+Saved values go to `system_settings` and take effect immediately without a restart. `.env` is only the fallback when no database value exists. API keys are never read or written by this endpoint. Each semantic search writes a row to `ai_usage_logs`, so the statistics returned here update automatically.
 
 ### Example of Admin API Usage
 

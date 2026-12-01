@@ -4,11 +4,23 @@ const { HTTP_STATUS, RESPONSE_CODES, ERROR_MESSAGES } = require('../constants');
 const { pool } = require('../config/config');
 const { optionalAuth } = require('../middleware/auth');
 const { getSuggestions } = require('../utils/searchSuggest');
+const { searchSemantic } = require('../services/semanticSearch');
+const { normalizeSearchKeyword } = require('../utils/searchQuery');
 
 // 搜索（通用搜索接口）
 router.get('/', optionalAuth, async (req, res) => {
   try {
-    const keyword = req.query.keyword || '';
+    const rawKeyword = req.query.keyword || '';
+    const cleanedKeyword = normalizeSearchKeyword(rawKeyword);
+    let keyword = rawKeyword;
+    // 原文有精确命中时保留原文；只有原文零命中才用清洗版本兜底
+    if (cleanedKeyword && cleanedKeyword !== rawKeyword) {
+      const [exactRows] = await pool.execute(
+        'SELECT COUNT(*) AS total FROM posts WHERE status = 0 AND (title LIKE ? OR content LIKE ?)',
+        [`%${rawKeyword}%`, `%${rawKeyword}%`]
+      );
+      if (Number(exactRows[0].total) === 0) keyword = cleanedKeyword;
+    }
     const tag = req.query.tag || '';
     const type = req.query.type || 'all'; // all, posts, videos, users
     const page = parseInt(req.query.page) || 1;
@@ -38,6 +50,28 @@ router.get('/', optionalAuth, async (req, res) => {
     }
 
     let result = {};
+
+    // 配置开启语义检索且 RAG 服务可用时优先走混合检索；
+    // 服务异常、索引为空或无命中时返回 null，继续执行下面的关键词 SQL。
+    try {
+      const semanticResult = await searchSemantic({
+        keyword,
+        tag,
+        type,
+        page,
+        limit,
+        currentUserId
+      });
+      if (semanticResult) {
+        return res.json({
+          code: RESPONSE_CODES.SUCCESS,
+          message: 'success',
+          data: semanticResult
+        });
+      }
+    } catch (error) {
+      console.warn('混合检索失败，回退关键词搜索:', error.message);
+    }
 
     // all、posts、videos都返回笔记内容，但根据type过滤不同类型
     if (type === 'all' || type === 'posts' || type === 'videos') {

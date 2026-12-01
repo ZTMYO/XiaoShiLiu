@@ -2,12 +2,12 @@
 
 ## Overview
 
-Database name `xiaoshiliu`, 19 tables in total, covering users, content, social interactions, and audit management. Table order and numbering match [`init-database.sql`](../../express-project/scripts/init-database.sql); change the SQL first, then sync this document.
+Database name `xiaoshiliu`, 22 tables in total, covering users, content, social interactions, and audit management. Table order and numbering match [`init-database.sql`](../../express-project/scripts/init-database.sql); change the SQL first, then sync this document.
 
 - Character set: `utf8mb4`
 - Collation: `utf8mb4_unicode_ci`
 - Storage engine: `InnoDB`
-- Update time: 2026-09-27
+- Update time: 2026-11-27
 
 ## 1. Users Table (users)
 
@@ -77,9 +77,10 @@ Database name `xiaoshiliu`, 19 tables in total, covering users, content, social 
 | collect_count | INT | Collection count, default 0 |
 | comment_count | INT | Comment count, default 0 |
 | created_at | TIMESTAMP | Publish time |
+| updated_at | TIMESTAMP | Update time, auto-updated |
 | status | TINYINT(1) | Post status: 0-published (approved), 1-draft, 2-pending review, 3-rejected, default 2 |
 
-**Indexes:** `PRIMARY KEY(id)`, `KEY idx_user_id(user_id)`, `KEY idx_category_id(category_id)`, `KEY idx_created_at(created_at)`, `KEY idx_like_count(like_count)`, `KEY idx_category_id_created_at(category_id, created_at)`
+**Indexes:** `PRIMARY KEY(id)`, `KEY idx_user_id(user_id)`, `KEY idx_category_id(category_id)`, `KEY idx_created_at(created_at)`, `KEY idx_like_count(like_count)`, `KEY idx_category_id_created_at(category_id, created_at)`, `KEY idx_status_created(status, created_at)`, `KEY idx_updated_at(updated_at)`
 
 **Foreign keys:** `user_id` → `users(id)` ON DELETE CASCADE; `category_id` → `categories(id)` ON DELETE SET NULL
 
@@ -324,3 +325,58 @@ Database name `xiaoshiliu`, 19 tables in total, covering users, content, social 
 **Foreign keys:** `reporter_id` → `users(id)` ON DELETE CASCADE
 
 **Note:** A user can only report the same content once (deduplicated by content_hash). When a report is confirmed as a violation, the target is moved into the audit queue: posts set to `posts.status=2`, comments set to `comments.status=0`, and a record with `type=3/4`, `source=2` is written to the audit table.
+
+## 20. RAG Index Job Table (post_index_jobs)
+
+| Field | Type | Description |
+|-------|------|-------------|
+| id | BIGINT | Primary key, auto-increment |
+| post_id | BIGINT | Post ID, unique |
+| action | TINYINT(1) | 0=upsert, 1=delete, default 0 |
+| status | TINYINT(1) | 0=pending, 1=running, 2=done, 3=failed, default 0 |
+| attempts | INT | Attempt count, default 0 |
+| next_run_at | DATETIME | Next eligible run time |
+| content_hash | CHAR(64) | Title + body + tags + image descriptions digest, nullable |
+| last_error | VARCHAR(500) | Last error, nullable |
+| created_at | TIMESTAMP | Creation time |
+| updated_at | TIMESTAMP | Update time, auto-updated |
+
+**Indexes:** `PRIMARY KEY(id)`, `UNIQUE KEY uk_post(post_id)`, `KEY idx_status_next(status, next_run_at)`
+
+**Note:** One row per post. Publish/edit/delete triggers an upsert. No foreign key: if the post is hard-deleted, the worker still needs the job to remove the index entry. Vectors live in LanceDB, not MySQL.
+
+## 21. AI Usage Log Table (ai_usage_logs)
+
+| Field | Type | Description |
+|-------|------|-------------|
+| id | BIGINT | Primary key, auto-increment |
+| task_type | VARCHAR(32) | content/audit/search/qa |
+| provider | VARCHAR(32) | Provider identifier, nullable |
+| model | VARCHAR(64) | Model name, nullable |
+| user_id | BIGINT | Triggering user, nullable |
+| post_id | BIGINT | Related post, nullable |
+| audit_id | BIGINT | Related audit row, nullable |
+| status | TINYINT(1) | 0=ok, 1=error, 2=refused |
+| input_tokens | INT | Input tokens, default 0 |
+| output_tokens | INT | Output tokens, default 0 |
+| cost | DECIMAL(12,6) | Estimated cost, default 0 |
+| latency_ms | INT | Latency in milliseconds, default 0 |
+| error_code | VARCHAR(64) | Error/refusal code, nullable |
+| created_at | TIMESTAMP | Creation time |
+
+**Indexes:** `PRIMARY KEY(id)`, `KEY idx_task_created(task_type, created_at)`, `KEY idx_user_created(user_id, created_at)`, `KEY idx_audit(audit_id)`
+
+**Note:** Does not store raw prompts or user-private content. Empty while AI is disabled. AI audit evidence will use a separate `ai_audit_logs` table in a later batch.
+
+## 22. System Settings Table (system_settings)
+
+| Field | Type | Description |
+|-------|------|-------------|
+| setting_key | VARCHAR(64) | Setting key, primary key |
+| setting_value | TEXT | Setting value, nullable |
+| updated_by | BIGINT UNSIGNED | Admin ID of the last edit, nullable |
+| updated_at | TIMESTAMP | Last update time, auto-updated |
+
+**Indexes:** `PRIMARY KEY(setting_key)`
+
+**Note:** Stores feature flags and RAG service parameters (`feature_*`, `rag_*`) edited from the admin AI page. Application startup merges these values over `.env` defaults; saved changes take effect immediately without a restart. **API keys are never stored here**; they remain in `rag-service/.env`.

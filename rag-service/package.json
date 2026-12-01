@@ -1,0 +1,19 @@
+{
+  "name": "xiaoshiliu-rag-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "ingest": "node src/ingest.js",
+    "ingest-post": "node src/ingest-chunks.js",
+    "ingest-tags": "node src/ingest-tags.js",
+    "eval": "node src/eval.js",
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "@lancedb/lancedb": "^0.38.0",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "mysql2": "^3.24.4"
+  }
+}

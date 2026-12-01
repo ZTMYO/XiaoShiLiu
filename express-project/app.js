@@ -143,6 +143,9 @@ async function startServer() {
   // 先载入违规词库再监听：词库未就绪时发布评论会漏检
   await loadSensitiveWords();
 
+  // 后台 AI 配置优先于 .env；表不存在时保持 .env 默认值
+  await config.loadRuntimeSettings();
+
   // 启动自动解封服务
   startAutoUnbanService();
 

@@ -2499,6 +2499,8 @@ Authorization: Bearer <access_token>
 | page | int | 否 | 頁碼，預設1 |
 | limit | int | 否 | 每頁數量，預設20 |
 
+> 當 `FEATURE_RAG` 與 `FEATURE_SEMANTIC_SEARCH` 同時開啟且 RAG 服務可用時，圖文搜尋會在服務端走「文章標題/標籤/分類優先，正文語義次之，圖片補充」的混合檢索；響應結構與關鍵詞搜尋一致，前端不需要切換模式。RAG 服務異常或沒有命中時自動回退關鍵詞 SQL。`tag` 仍用於在當前候選集裡篩選，`tagStats` 由候選筆記按相關性加權生成。
+
 **響應示例**:
 ```json
 {
@@ -3583,6 +3585,29 @@ Authorization: Bearer <access_token>
 - 確認違規時，筆記置 `status=2`（待審核）、評論置 `status=0`（待審核），並寫入審核佇列（audit 表 type=3/4、source=2），由管理員在審核頁二次確認
 - 確認不違規時僅結單，不改變目標內容狀態
 - 已被處理的工單不可重複處理
+
+#### 17.4 AI 配置
+**接口地址**: `GET /api/admin/ai/settings`
+**需要認證**: 是（管理員）
+
+返回當前 AI 功能開關、RAG 服務地址/查詢參數、服務健康狀態，以及 `ai_usage_logs` / `post_index_jobs` 的彙總。查詢模型固定為百煉 `qwen3-vl-embedding`。
+
+**接口地址**: `PUT /api/admin/ai/settings`
+**需要認證**: 是（管理員）
+
+**請求參數**:
+| 參數 | 類型 | 必填 | 說明 |
+|------|------|------|------|
+| features.rag | boolean | 否 | RAG 總開關 |
+| features.semanticSearch | boolean | 否 | 混合檢索開關 |
+| features.qa | boolean | 否 | 檢索問答開關（待業務接入） |
+| features.semanticModeration | boolean | 否 | 語義審核開關（待業務接入） |
+| features.aiContent | boolean | 否 | AI 輔助創作開關（待業務接入） |
+| rag.serviceUrl | string | 否 | RAG 服務地址，必須為 http/https |
+| rag.timeoutMs | int | 否 | 1000–60000 毫秒 |
+| rag.topK | int | 否 | 1–50 |
+
+保存後寫入 `system_settings` 並立即更新運行配置，不需要重啟；`.env` 只在沒有資料庫配置時作為預設值。API Key 不通過該接口讀寫。每次語義檢索會寫入 `ai_usage_logs`，本接口返回的統計會隨之更新。
 
 ### 管理員接口使用示例
 

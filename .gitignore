@@ -67,3 +67,7 @@ deploy/online/*.local
 .env.production
 .env.*.bak
 *.env.bak*
+
+# RAG 服务：索引数据、依赖和本地密钥都留在本机
+rag-service/data/
+rag-service/node_modules/

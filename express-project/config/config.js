@@ -37,6 +37,12 @@ const config = {
     aiContent: process.env.FEATURE_AI_CONTENT === 'true'
   },
 
+  // 语义检索：主后端只做代理，RAG 服务独立运行；线上不启动服务时自动回退关键词
+  rag: {
+    serviceUrl: process.env.RAG_SERVICE_URL || 'http://127.0.0.1:5175',
+    timeoutMs: parseInt(process.env.RAG_TIMEOUT_MS) || 15000,
+    topK: parseInt(process.env.RAG_TOP_K) || 50
+  },
   // 限流配置（按真实客户端 IP 计数）
   rateLimit: {
     // 通用 API：15 分钟 500 次
@@ -243,7 +249,62 @@ const dbConfig = {
 // 创建连接池
 const pool = mysql.createPool(dbConfig);
 
+// 后台 AI 配置页写入 system_settings 后，这里把值合并进运行中的配置对象。
+// .env 只作为默认值；表不存在时保持 .env，不影响线上启动。
+const FEATURE_SETTING_KEYS = {
+  rag: 'feature_rag',
+  semanticSearch: 'feature_semantic_search',
+  qa: 'feature_qa',
+  semanticModeration: 'feature_semantic_moderation',
+  aiContent: 'feature_ai_content'
+};
+
+const RAG_SETTING_KEYS = {
+  serviceUrl: 'rag_service_url',
+  timeoutMs: 'rag_timeout_ms',
+  topK: 'rag_top_k'
+};
+
+async function loadRuntimeSettings() {
+  try {
+    const [rows] = await pool.query('SELECT setting_key, setting_value FROM system_settings');
+    const values = new Map(rows.map(row => [row.setting_key, row.setting_value]));
+
+    for (const [feature, key] of Object.entries(FEATURE_SETTING_KEYS)) {
+      const value = values.get(key);
+      if (value === 'true' || value === 'false') {
+        config.features[feature] = value === 'true';
+      }
+    }
+
+    const serviceUrl = values.get(RAG_SETTING_KEYS.serviceUrl);
+    if (serviceUrl && /^https?:\/\//i.test(serviceUrl)) {
+      config.rag.serviceUrl = serviceUrl.replace(/\/+$/, '');
+    }
+
+    const timeoutMs = Number(values.get(RAG_SETTING_KEYS.timeoutMs));
+    if (Number.isFinite(timeoutMs) && timeoutMs >= 1000) {
+      config.rag.timeoutMs = Math.min(timeoutMs, 60000);
+    }
+
+    const topK = Number(values.get(RAG_SETTING_KEYS.topK));
+    if (Number.isFinite(topK) && topK >= 1) {
+      config.rag.topK = Math.min(Math.floor(topK), 50);
+    }
+
+    return true;
+  } catch (error) {
+    if (error.code !== 'ER_NO_SUCH_TABLE') {
+      console.warn('加载 AI 运行配置失败，继续使用 .env 默认值:', error.message);
+    }
+    return false;
+  }
+}
+
 module.exports = {
   ...config,
-  pool
+  pool,
+  loadRuntimeSettings,
+  FEATURE_SETTING_KEYS,
+  RAG_SETTING_KEYS
 };

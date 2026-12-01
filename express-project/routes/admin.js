@@ -12,6 +12,7 @@ const {
 } = require('../utils/validationHelpers')
 const { extractMentionedUsers, hasMentions } = require('../utils/mentionParser')
 const NotificationHelper = require('../utils/notificationHelper')
+const { getAiSettings, updateAiSettings } = require('../services/aiSettings')
 const { findSensitiveWords } = require('../scripts/local-sensitive-word-check')
 
 // 受限部署（演示站）统一拦截后台写操作；本地默认开启，线上用 FEATURE_ADMIN_WRITE=false 关闭
@@ -3439,6 +3440,51 @@ router.put('/reports/:id/process', adminAuth, async (req, res) => {
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
       code: RESPONSE_CODES.ERROR,
       message: '处理举报工单失败'
+    })
+  }
+})
+
+// AI 配置：开关和 RAG 参数持久化到 system_settings，保存后立即生效（无需重启）
+router.get('/ai/settings', adminAuth, async (req, res) => {
+  try {
+    const data = await getAiSettings()
+    res.json({
+      code: RESPONSE_CODES.SUCCESS,
+      message: 'success',
+      data
+    })
+  } catch (error) {
+    console.error('读取 AI 配置失败:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
+      code: RESPONSE_CODES.ERROR,
+      message: error.code === 'ER_NO_SUCH_TABLE'
+        ? 'system_settings 表不存在，请先执行数据库迁移'
+        : '读取 AI 配置失败'
+    })
+  }
+})
+
+router.put('/ai/settings', adminAuth, async (req, res) => {
+  try {
+    const result = await updateAiSettings(req.body, req.user?.adminId || req.user?.id || null)
+    if (!result.ok) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
+        code: RESPONSE_CODES.ERROR,
+        message: result.message
+      })
+    }
+    res.json({
+      code: RESPONSE_CODES.SUCCESS,
+      message: 'AI 配置已保存',
+      data: result.settings
+    })
+  } catch (error) {
+    console.error('保存 AI 配置失败:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
+      code: RESPONSE_CODES.ERROR,
+      message: error.code === 'ER_NO_SUCH_TABLE'
+        ? 'system_settings 表不存在，请先执行数据库迁移'
+        : '保存 AI 配置失败'
     })
   }
 })

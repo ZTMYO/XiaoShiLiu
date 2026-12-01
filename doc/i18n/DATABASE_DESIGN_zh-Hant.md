@@ -2,12 +2,12 @@
 
 ## 概述
 
-資料庫名 `xiaoshiliu`，共 19 張表，涵蓋使用者、內容、社交互動與審核管理。表順序與編號與 [`init-database.sql`](../../express-project/scripts/init-database.sql) 保持一致，欄位變更請先改 SQL 再同步本文檔。
+資料庫名 `xiaoshiliu`，共 22 張表，涵蓋使用者、內容、社交互動與審核管理。表順序與編號與 [`init-database.sql`](../../express-project/scripts/init-database.sql) 保持一致，欄位變更請先改 SQL 再同步本文檔。
 
 - 字元集：`utf8mb4`
 - 排序規則：`utf8mb4_unicode_ci`
 - 儲存引擎：`InnoDB`
-- 更新時間：2026-09-27
+- 更新時間：2026-11-27
 
 ## 1. 使用者表 (users)
 
@@ -77,9 +77,10 @@
 | collect_count | INT | 收藏數，預設 0 |
 | comment_count | INT | 評論數，預設 0 |
 | created_at | TIMESTAMP | 發佈時間 |
+| updated_at | TIMESTAMP | 更新時間，自動更新 |
 | status | TINYINT(1) | 筆記狀態：0-發佈（審核通過），1-草稿，2-待審核，3-未過審，預設 2 |
 
-**索引：** `PRIMARY KEY(id)`、`KEY idx_user_id(user_id)`、`KEY idx_category_id(category_id)`、`KEY idx_created_at(created_at)`、`KEY idx_like_count(like_count)`、`KEY idx_category_id_created_at(category_id, created_at)`
+**索引：** `PRIMARY KEY(id)`、`KEY idx_user_id(user_id)`、`KEY idx_category_id(category_id)`、`KEY idx_created_at(created_at)`、`KEY idx_like_count(like_count)`、`KEY idx_category_id_created_at(category_id, created_at)`、`KEY idx_status_created(status, created_at)`、`KEY idx_updated_at(updated_at)`
 
 **外鍵：** `user_id` → `users(id)` ON DELETE CASCADE；`category_id` → `categories(id)` ON DELETE SET NULL
 
@@ -324,3 +325,58 @@
 **外鍵：** `reporter_id` → `users(id)` ON DELETE CASCADE
 
 **說明：** 同一使用者對同一內容僅可檢舉一次（透過 content_hash 去重）；確認違規後目標轉待審進入審核佇列：筆記置 `posts.status=2`、評論置 `comments.status=0`，並在 audit 表寫入 `type=3/4`、`source=2` 的記錄。
+
+## 20. RAG 索引任務表 (post_index_jobs)
+
+| 欄位 | 類型 | 說明 |
+|------|------|------|
+| id | BIGINT | 主鍵，自增 |
+| post_id | BIGINT | 筆記 ID，唯一 |
+| action | TINYINT(1) | 0=upsert，1=delete，預設 0 |
+| status | TINYINT(1) | 0=pending，1=running，2=done，3=failed，預設 0 |
+| attempts | INT | 已嘗試次數，預設 0 |
+| next_run_at | DATETIME | 下次可執行時間 |
+| content_hash | CHAR(64) | 標題+正文+標籤+圖片描述摘要，可為空 |
+| last_error | VARCHAR(500) | 最近錯誤，可為空 |
+| created_at | TIMESTAMP | 建立時間 |
+| updated_at | TIMESTAMP | 更新時間，自動更新 |
+
+**索引：** `PRIMARY KEY(id)`、`UNIQUE KEY uk_post(post_id)`、`KEY idx_status_next(status, next_run_at)`
+
+**說明：** 一篇筆記一條任務，發佈/編輯/刪除時 upsert；不建外鍵，筆記刪除後 worker 按 delete 處理。向量存 LanceDB，不存本表。
+
+## 21. AI 呼叫日誌表 (ai_usage_logs)
+
+| 欄位 | 類型 | 說明 |
+|------|------|------|
+| id | BIGINT | 主鍵，自增 |
+| task_type | VARCHAR(32) | content/audit/search/qa |
+| provider | VARCHAR(32) | 供應商識別，可為空 |
+| model | VARCHAR(64) | 模型名稱，可為空 |
+| user_id | BIGINT | 觸發使用者，可為空 |
+| post_id | BIGINT | 關聯筆記，可為空 |
+| audit_id | BIGINT | 關聯審核記錄，可為空 |
+| status | TINYINT(1) | 0=ok，1=error，2=refused |
+| input_tokens | INT | 輸入 token，預設 0 |
+| output_tokens | INT | 輸出 token，預設 0 |
+| cost | DECIMAL(12,6) | 估算成本，預設 0 |
+| latency_ms | INT | 耗時毫秒，預設 0 |
+| error_code | VARCHAR(64) | 錯誤/拒答代碼，可為空 |
+| created_at | TIMESTAMP | 建立時間 |
+
+**索引：** `PRIMARY KEY(id)`、`KEY idx_task_created(task_type, created_at)`、`KEY idx_user_created(user_id, created_at)`、`KEY idx_audit(audit_id)`
+
+**說明：** 不存 prompt 原文與使用者隱私；AI 關閉時表為空。AI 審核證據另建 `ai_audit_logs`（後續批次）。
+
+## 22. 系統運行配置表 (system_settings)
+
+| 欄位 | 類型 | 說明 |
+|------|------|------|
+| setting_key | VARCHAR(64) | 配置鍵，主鍵 |
+| setting_value | TEXT | 配置值，可為空 |
+| updated_by | BIGINT UNSIGNED | 最後修改的管理員 ID，可為空 |
+| updated_at | TIMESTAMP | 最後修改時間，自動更新 |
+
+**索引：** `PRIMARY KEY(setting_key)`
+
+**說明：** 保存後台 AI 配置頁的功能開關與 RAG 服務參數（`feature_*`、`rag_*`）。應用啟動時讀取並覆蓋 `.env` 預設值；保存後立即生效，不需要重啟。**不存 API Key**，密鑰仍放在 `rag-service/.env`。

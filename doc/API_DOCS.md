@@ -2834,6 +2834,8 @@ Content-Type: application/json
 | page | int | 否 | 页码，默认1 |
 | limit | int | 否 | 每页数量，默认20 |
 
+> 当 `FEATURE_RAG` 与 `FEATURE_SEMANTIC_SEARCH` 同时开启且 RAG 服务可用时，图文搜索会在服务端走“文章标题/标签/分类优先，正文语义次之，图片补充”的混合检索；响应结构与关键词搜索一致，前端不需要切换模式。RAG 服务异常或没有命中时自动回退关键词 SQL。`tag` 仍用于在当前候选集里筛选，`tagStats` 由候选笔记按相关性加权生成。人物/外观类查询（如“肌肉男”）额外允许图片主体命中作为文章结果之后的补充，不参与标签统计。
+
 **响应示例**:
 ```json
 {
@@ -3920,6 +3922,29 @@ Content-Type: application/json
 - 确认违规时，笔记置 `status=2`（待审核）、评论置 `status=0`（待审核），并写入审核队列（audit 表 type=3/4、source=2），由管理员在审核页二次确认
 - 确认不违规时仅结单，不改变目标内容状态
 - 已被处理的工单不可重复处理
+
+#### 17.4 AI 配置
+**接口地址**: `GET /api/admin/ai/settings`
+**需要认证**: 是（管理员）
+
+返回当前 AI 功能开关、RAG 服务地址/查询参数、服务健康状态，以及 `ai_usage_logs` / `post_index_jobs` 的汇总。查询模型固定为百炼 `qwen3-vl-embedding`。
+
+**接口地址**: `PUT /api/admin/ai/settings`
+**需要认证**: 是（管理员）
+
+**请求参数**:
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| features.rag | boolean | 否 | RAG 总开关 |
+| features.semanticSearch | boolean | 否 | 混合检索开关 |
+| features.qa | boolean | 否 | 检索问答开关（待业务接入） |
+| features.semanticModeration | boolean | 否 | 语义审核开关（待业务接入） |
+| features.aiContent | boolean | 否 | AI 辅助创作开关（待业务接入） |
+| rag.serviceUrl | string | 否 | RAG 服务地址，必须为 http/https |
+| rag.timeoutMs | int | 否 | 1000–60000 毫秒 |
+| rag.topK | int | 否 | 1–50 |
+
+保存后写入 `system_settings` 并立即更新运行配置，不需要重启；`.env` 只在没有数据库配置时作为默认值。API Key 不通过该接口读写。每次语义检索会写入 `ai_usage_logs`，本接口返回的统计会随之更新。
 
 ### 管理员接口使用示例
 

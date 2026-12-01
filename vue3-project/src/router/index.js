@@ -36,6 +36,7 @@ import AuditManagement from '@/views/admin/AuditManagement.vue'
 import PostAudit from '@/views/admin/PostAudit.vue'
 import CommentAudit from '@/views/admin/CommentAudit.vue'
 import ReportAudit from '@/views/admin/ReportAudit.vue'
+import AiSettings from '@/views/admin/AiSettings.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -211,6 +212,11 @@ const router = createRouter({
           path: 'monitor',
           name: 'admin_monitor',
           component: AdminMonitor
+        },
+        {
+          path: 'ai',
+          name: 'admin_ai',
+          component: AiSettings
         },
         {
           path: 'users',

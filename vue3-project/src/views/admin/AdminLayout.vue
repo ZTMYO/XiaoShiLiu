@@ -168,7 +168,7 @@ const isFilterOpen = ref(false)
 
 // 判断当前页面是否需要显示筛选按钮
 const shouldShowFilter = computed(() => {
-  const noFilterRoutes = ['/admin/monitor']
+  const noFilterRoutes = ['/admin/monitor', '/admin/ai']
   return !noFilterRoutes.includes(route.path)
 })
 
@@ -271,6 +271,7 @@ watch(isFilterOpen, (newValue) => {
 // 菜单项
 const menuItems = [
   { path: '/admin/monitor', title: '动态监控', icon: 'monitor' },
+  { path: '/admin/ai', title: 'AI 配置', icon: 'ai' },
   { path: '/admin/users', title: '用户管理', icon: 'user' },
   { path: '/admin/posts', title: '笔记管理', icon: 'post' },
   { path: '/admin/post-audit', title: '笔记审核', icon: 'audit' },
@@ -299,6 +300,7 @@ const currentPageTitle = computed(() => {
 const currentPageDescription = computed(() => {
   const descriptions = {
     '/admin/monitor': '查看系统动态和活动监控',
+    '/admin/ai': '管理 AI 能力开关与 RAG 服务参数',
     '/admin/users': '管理用户账户和权限',
     '/admin/post-audit': '管理笔记审核',
     '/admin/comment-audit': '审核命中违规词的用户评论',

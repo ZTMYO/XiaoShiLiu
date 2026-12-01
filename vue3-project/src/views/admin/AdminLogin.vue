@@ -41,7 +41,7 @@
                 <path fill="currentColor" d="M15.95 7.5a3.7 3.7 0 1 1-7.4 0 3.7 3.7 0 0 1 7.4 0m1.8 0a5.5 5.5 0 1 0-11 0 5.5 5.5 0 0 0 11 0M2.25 21.005c0-3.4 2.756-6.155 6.155-6.155h7.69c3.4 0 6.155 2.755 6.155 6.155v.093a.9.9 0 0 1-1.8 0v-.093a4.355 4.355 0 0 0-4.355-4.355h-7.69a4.355 4.355 0 0 0-4.355 4.355v.093a.9.9 0 1 1-1.8 0v-.093" />
               </svg>
               <input type="text" id="username" v-model="formData.username" class="form-input"
-                :class="{ 'error': errors.username }" placeholder="输入管理员账号" autocomplete="username" @input="clearError('username')" />
+                :class="{ 'error': errors.username }" placeholder="输入管理员账号" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" @input="clearError('username')" />
             </div>
             <span v-if="errors.username" class="error-message">{{ errors.username }}</span>
           </div>
@@ -53,7 +53,7 @@
                 <path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Zm3 3.5c.8 0 1.5.7 1.5 1.5a1.5 1.5 0 0 1-3 0c0-.8.7-1.5 1.5-1.5Z" />
               </svg>
               <input :type="showPassword ? 'text' : 'password'" id="password" v-model="formData.password" class="form-input"
-                :class="{ 'error': errors.password }" placeholder="请输入密码" autocomplete="current-password" @input="clearError('password')" />
+                :class="{ 'error': errors.password }" placeholder="请输入密码" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" @input="clearError('password')" />
               <button type="button" class="password-toggle" :aria-label="showPassword ? '隐藏密码' : '显示密码'" @click="showPassword = !showPassword">
                 <svg v-if="!showPassword" class="toggle-icon" viewBox="0 0 24 24" aria-hidden="true">
                   <path fill="currentColor" d="M12 4.5C4 4.5 1.5 12 1.5 12S4 19.5 12 19.5 22.5 12 22.5 12 20 4.5 12 4.5Zm0 3a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 2.25a2.25 2.25 0 1 0 0 4.5 2.25 2.25 0 0 0 0-4.5Z" />
@@ -95,13 +95,13 @@
 
         <div class="m-field">
           <input type="text" v-model="formData.username" class="m-input"
-            :class="{ 'error': errors.username }" placeholder="输入管理员账号" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" @input="clearError('username')" />
+            :class="{ 'error': errors.username }" placeholder="输入管理员账号" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" @input="clearError('username')" />
           <span v-if="errors.username" class="error-message">{{ errors.username }}</span>
         </div>
 
         <div class="m-field">
           <input :type="showPassword ? 'text' : 'password'" v-model="formData.password" class="m-input"
-            :class="{ 'error': errors.password }" placeholder="请输入密码" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" @input="clearError('password')" />
+            :class="{ 'error': errors.password }" placeholder="请输入密码" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" @input="clearError('password')" />
           <button type="button" class="m-toggle" :aria-label="showPassword ? '隐藏密码' : '显示密码'" @click="showPassword = !showPassword">
             <svg v-if="!showPassword" class="toggle-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path fill="currentColor" d="M12 4.5C4 4.5 1.5 12 1.5 12S4 19.5 12 19.5 22.5 12 22.5 12 20 4.5 12 4.5Zm0 3a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 2.25a2.25 2.25 0 1 0 0 4.5 2.25 2.25 0 0 0 0-4.5Z" />
@@ -143,7 +143,6 @@ const goHome = () => window.open('/', '_blank', 'noopener')
 // 响应式数据
 const isSubmitting = ref(false)
 const unifiedMessage = ref('')
-const messageType = ref('error') // 'error' | 'success'
 const showPassword = ref(false)
 
 // 表单数据

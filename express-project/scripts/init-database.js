@@ -90,6 +90,15 @@ class DatabaseInitializer {
       // 创建用户封禁表
       await this.createUserBanTable(connection);
 
+      // 创建 RAG 索引任务表
+      await this.createPostIndexJobsTable(connection);
+
+      // 创建 AI 调用日志表
+      await this.createAiUsageLogsTable(connection);
+
+      // 创建系统运行配置表（AI 开关）
+      await this.createSystemSettingsTable(connection);
+
       console.log('所有数据表创建完成!');
 
     } catch (error) {
@@ -185,6 +194,7 @@ class DatabaseInitializer {
         \`collect_count\` int(11) DEFAULT 0 COMMENT '收藏数',
         \`comment_count\` int(11) DEFAULT 0 COMMENT '评论数',
         \`created_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '发布时间',
+        \`updated_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
         \`status\` tinyint(1) DEFAULT 2 COMMENT '笔记状态：0-发布（审核通过），1-草稿，2-待审核',
         PRIMARY KEY (\`id\`),
         KEY \`idx_user_id\` (\`user_id\`),
@@ -192,6 +202,8 @@ class DatabaseInitializer {
         KEY \`idx_created_at\` (\`created_at\`),
         KEY \`idx_like_count\` (\`like_count\`),
         KEY \`idx_category_id_created_at\` (\`category_id\`, \`created_at\`),
+        KEY \`idx_status_created\` (\`status\`, \`created_at\`),
+        KEY \`idx_updated_at\` (\`updated_at\`),
         CONSTRAINT \`posts_ibfk_1\` FOREIGN KEY (\`user_id\`) REFERENCES \`users\` (\`id\`) ON DELETE CASCADE,
         CONSTRAINT \`fk_posts_category\` FOREIGN KEY (\`category_id\`) REFERENCES \`categories\` (\`id\`) ON DELETE SET NULL
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='笔记表';
@@ -501,6 +513,69 @@ class DatabaseInitializer {
     `;
     await connection.execute(sql);
     console.log('user_ban 表创建成功');
+  }
+
+  async createPostIndexJobsTable(connection) {
+    const sql = `
+      CREATE TABLE IF NOT EXISTS \`post_index_jobs\` (
+        \`id\` bigint(20) NOT NULL AUTO_INCREMENT,
+        \`post_id\` bigint(20) NOT NULL COMMENT '笔记ID',
+        \`action\` tinyint(1) NOT NULL DEFAULT 0 COMMENT '0=upsert,1=delete',
+        \`status\` tinyint(1) NOT NULL DEFAULT 0 COMMENT '0=pending,1=running,2=done,3=failed',
+        \`attempts\` int(11) NOT NULL DEFAULT 0,
+        \`next_run_at\` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`content_hash\` char(64) DEFAULT NULL COMMENT '标题+正文+标签+图片描述摘要',
+        \`last_error\` varchar(500) DEFAULT NULL,
+        \`created_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (\`id\`),
+        UNIQUE KEY \`uk_post\` (\`post_id\`),
+        KEY \`idx_status_next\` (\`status\`, \`next_run_at\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='RAG 图文索引任务';
+    `;
+    await connection.execute(sql);
+    console.log('✓ post_index_jobs 表创建成功');
+  }
+
+  async createAiUsageLogsTable(connection) {
+    const sql = `
+      CREATE TABLE IF NOT EXISTS \`ai_usage_logs\` (
+        \`id\` bigint(20) NOT NULL AUTO_INCREMENT,
+        \`task_type\` varchar(32) NOT NULL COMMENT 'content/audit/search/qa',
+        \`provider\` varchar(32) DEFAULT NULL,
+        \`model\` varchar(64) DEFAULT NULL,
+        \`user_id\` bigint(20) DEFAULT NULL,
+        \`post_id\` bigint(20) DEFAULT NULL,
+        \`audit_id\` bigint(20) DEFAULT NULL,
+        \`status\` tinyint(1) NOT NULL DEFAULT 0 COMMENT '0=ok,1=error,2=refused',
+        \`input_tokens\` int(11) DEFAULT 0,
+        \`output_tokens\` int(11) DEFAULT 0,
+        \`cost\` decimal(12,6) DEFAULT 0,
+        \`latency_ms\` int(11) DEFAULT 0,
+        \`error_code\` varchar(64) DEFAULT NULL,
+        \`created_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (\`id\`),
+        KEY \`idx_task_created\` (\`task_type\`, \`created_at\`),
+        KEY \`idx_user_created\` (\`user_id\`, \`created_at\`),
+        KEY \`idx_audit\` (\`audit_id\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 调用用量与成本日志';
+    `;
+    await connection.execute(sql);
+    console.log('✓ ai_usage_logs 表创建成功');
+  }
+
+  async createSystemSettingsTable(connection) {
+    const sql = `
+      CREATE TABLE IF NOT EXISTS \`system_settings\` (
+        \`setting_key\` varchar(64) NOT NULL COMMENT '配置键',
+        \`setting_value\` text DEFAULT NULL COMMENT '配置值',
+        \`updated_by\` bigint(20) unsigned DEFAULT NULL COMMENT '最后修改的管理员ID',
+        \`updated_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '最后修改时间',
+        PRIMARY KEY (\`setting_key\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='系统运行配置（AI 开关等，不存密钥）';
+    `;
+    await connection.execute(sql);
+    console.log('✓ system_settings 表创建成功');
   }
 
   async insertDefaultAdmin() {
