@@ -1,5 +1,4 @@
 const axios = require('axios');
-const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const config = require('../config/config');
@@ -184,10 +183,7 @@ async function uploadToImageHost(fileBuffer, filename, mimetype) {
         'Content-Type': `multipart/form-data; boundary=${boundary}`,
         'Content-Length': formDataBody.length
       },
-      timeout: config.upload.image.imagehost.timeout,
-      httpsAgent: new https.Agent({
-        rejectUnauthorized: false
-      })
+      timeout: config.upload.image.imagehost.timeout
     });
 
     // 打印响应数据，以便调试
