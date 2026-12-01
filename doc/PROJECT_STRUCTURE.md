@@ -97,6 +97,7 @@ express-project/
 |------|------|
 | `init-database.js` | 创建数据库与数据表 |
 | `init-database.sql` | SQL 版建表脚本，可直接在 MySQL 客户端执行 |
+| `migrate-image-description.js` | 已有数据库补图片描述字段、任务表与用量日志字段 |
 | `generate-data.js` | 生成开发环境测试数据 |
 | `update-sample-images.js` | 批量更新示例图片链接 |
 | `local-sensitive-word-check.js` | 扫描笔记与评论中的违规词 |

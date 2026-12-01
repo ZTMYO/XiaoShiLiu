@@ -32,6 +32,7 @@ const config = {
     videoUpload: process.env.FEATURE_VIDEO_UPLOAD !== 'false',
     rag: process.env.FEATURE_RAG === 'true',
     semanticSearch: process.env.FEATURE_SEMANTIC_SEARCH === 'true',
+    imageDescription: process.env.FEATURE_IMAGE_DESCRIPTION === 'true',
     qa: process.env.FEATURE_QA === 'true',
     semanticModeration: process.env.FEATURE_SEMANTIC_MODERATION === 'true',
     aiContent: process.env.FEATURE_AI_CONTENT === 'true'
@@ -42,6 +43,23 @@ const config = {
     serviceUrl: process.env.RAG_SERVICE_URL || 'http://127.0.0.1:5175',
     timeoutMs: parseInt(process.env.RAG_TIMEOUT_MS) || 15000,
     topK: parseInt(process.env.RAG_TOP_K) || 50
+  },
+
+  // 图片描述生成：视觉对话模型与 embedding/judge 分开配置，Key 只留在 .env
+  imageDescription: {
+    baseUrl: process.env.IMAGE_DESC_BASE_URL || '',
+    apiKey: process.env.IMAGE_DESC_API_KEY || '',
+    model: process.env.IMAGE_DESC_MODEL || '',
+    reasoningEffort: process.env.IMAGE_DESC_REASONING_EFFORT || 'low',
+    timeoutMs: parseInt(process.env.IMAGE_DESC_TIMEOUT_MS) || 90000,
+    maxTokens: parseInt(process.env.IMAGE_DESC_MAX_TOKENS) || 3000,
+    concurrency: Math.max(1, Math.min(parseInt(process.env.IMAGE_DESC_CONCURRENCY) || 2, 6)),
+    promptVersion: process.env.IMAGE_DESC_PROMPT_VERSION || 'v1',
+    session: process.env.IMAGE_DESC_SESSION || 'zs-image-description',
+    intervalMs: parseInt(process.env.IMAGE_DESC_WORKER_INTERVAL_MS) || 15000,
+    maxAttempts: parseInt(process.env.IMAGE_DESC_MAX_ATTEMPTS) || 3,
+    inputPricePer1K: Number(process.env.IMAGE_DESC_INPUT_PRICE_PER_1K || 0),
+    outputPricePer1K: Number(process.env.IMAGE_DESC_OUTPUT_PRICE_PER_1K || 0)
   },
   // 限流配置（按真实客户端 IP 计数）
   rateLimit: {
@@ -254,6 +272,7 @@ const pool = mysql.createPool(dbConfig);
 const FEATURE_SETTING_KEYS = {
   rag: 'feature_rag',
   semanticSearch: 'feature_semantic_search',
+  imageDescription: 'feature_image_description',
   qa: 'feature_qa',
   semanticModeration: 'feature_semantic_moderation',
   aiContent: 'feature_ai_content'

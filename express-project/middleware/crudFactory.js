@@ -44,6 +44,7 @@ function createCrudHandlers(config) {
     beforeUpdate,
     afterUpdate,
     beforeDelete,
+    afterDelete,
     searchFields = {},
     defaultOrderBy = 'created_at DESC'
   } = config
@@ -168,6 +169,10 @@ function createCrudHandlers(config) {
       // 删除记录
       await deleteRecord(table, id)
 
+      if (afterDelete) {
+        await afterDelete([id], req)
+      }
+
       success(res, null, `${name}删除成功`)
     } catch (err) {
       handleError(err, res, `删除${name}`)
@@ -210,6 +215,10 @@ function createCrudHandlers(config) {
 
       // 批量删除记录
       const deletedCount = await deleteRecords(table, ids)
+
+      if (afterDelete) {
+        await afterDelete(ids, req)
+      }
 
       success(res, { deletedCount }, `成功删除${deletedCount}个${name}`)
     } catch (err) {

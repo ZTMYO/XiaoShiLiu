@@ -95,6 +95,57 @@ function findSensitiveWords(text) {
   return sensitiveWords.filter(word => word && textLower.includes(word.toLowerCase().replace(/\s+/g, '')))
 }
 
+/**
+ * 审核诊断展示用：只保留实际命中的违规片段。
+ * 词库里父子串（如“色情”和“色情网站”）同时命中时，优先保留更长的词，
+ * 并排除与已命中片段重叠的词，避免把同一处内容拆成多个词重复展示。
+ */
+function findSensitiveWordMatches(text) {
+  if (!text || text.trim() === '') return []
+
+  const violationMarks = ['违规昵称', '违规内容', '违规标题', '违规评论', '违规标签']
+  if (violationMarks.includes(text.trim())) return []
+
+  const textForKeywords = text
+    .replace(/<a[^>]*mention-link[^>]*>[\s\S]*?<\/a>/gi, '')
+    .replace(/<[^>]*>/g, '')
+  const haystack = textForKeywords.toLowerCase().replace(/\s+/g, '')
+  if (!haystack) return []
+
+  const candidates = []
+  for (const word of sensitiveWords) {
+    const needle = word ? word.toLowerCase().replace(/\s+/g, '') : ''
+    if (!needle) continue
+
+    let from = 0
+    while (from <= haystack.length - needle.length) {
+      const start = haystack.indexOf(needle, from)
+      if (start === -1) break
+      candidates.push({ word, start, end: start + needle.length })
+      from = start + needle.length
+    }
+  }
+
+  // 长的优先，长度相同按出现位置靠前优先
+  candidates.sort((a, b) => (b.end - b.start) - (a.end - a.start) || a.start - b.start)
+
+  const selected = []
+  for (const candidate of candidates) {
+    const overlaps = selected.some(span =>
+      candidate.start < span.end && candidate.end > span.start
+    )
+    if (!overlaps) selected.push(candidate)
+  }
+
+  selected.sort((a, b) => a.start - b.start)
+
+  // 同一篇内容里父子串即使不在同一位置，也不再同时展示
+  const words = [...new Set(selected.map(span => span.word))]
+  return words.filter(word => !words.some(other =>
+    other !== word && other.toLowerCase().includes(word.toLowerCase())
+  ))
+}
+
 // 检测文本是否包含违规词
 function checkSensitiveWord(text) {
   const hits = findSensitiveWords(text)
@@ -479,6 +530,7 @@ module.exports = {
   getSensitiveWordsSnapshot,
   checkSensitiveWord,
   findSensitiveWords,
+  findSensitiveWordMatches,
   generateRandomCode,
   checkUserIds,
   checkUserNicknames,

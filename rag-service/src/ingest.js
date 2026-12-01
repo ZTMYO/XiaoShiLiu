@@ -21,7 +21,8 @@ async function fetchImageDescriptions() {
       SELECT pi.id, pi.post_id, pi.image_url, pi.description, p.title AS post_title
       FROM post_images pi
       JOIN posts p ON p.id = pi.post_id
-      WHERE pi.description IS NOT NULL AND TRIM(pi.description) <> ''
+      WHERE p.status = 0
+        AND pi.description IS NOT NULL AND TRIM(pi.description) <> ''
       ORDER BY pi.id
     `)
     return rows

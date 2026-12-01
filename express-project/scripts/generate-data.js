@@ -369,11 +369,14 @@ class DataGenerator {
 
   // 插入笔记图片数据
   async insertPostImages(connection, postImages) {
+    const seqByPost = new Map()
     for (const image of postImages) {
+      const index = seqByPost.get(image.post_id) || 0
       await connection.execute(
-        'INSERT INTO post_images (post_id, image_url) VALUES (?, ?)',
-        [image.post_id, image.image_url]
-      );
+        'INSERT INTO post_images (post_id, image_url, idx) VALUES (?, ?, ?)',
+        [image.post_id, image.image_url, index]
+      )
+      seqByPost.set(image.post_id, index + 1)
       await this.delay(30);
     }
     console.log(`     已插入 ${postImages.length} 个笔记图片`);

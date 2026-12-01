@@ -87,7 +87,14 @@ CREATE TABLE IF NOT EXISTS `post_images` (
   `post_id` bigint(20) NOT NULL COMMENT '笔记ID',
   `image_url` varchar(500) NOT NULL COMMENT '图片URL',
   `description` varchar(500) DEFAULT NULL COMMENT '图片描述，可为空',
+  `idx` int(11) NOT NULL DEFAULT 0 COMMENT '图片序号，0 起',
+  `description_status` tinyint(1) NOT NULL DEFAULT 0 COMMENT '0=未生成,1=pending,2=done,3=failed',
+  `description_model` varchar(64) DEFAULT NULL COMMENT '生成描述的模型',
+  `description_prompt_version` varchar(16) DEFAULT NULL COMMENT '提示词版本',
+  `description_updated_at` timestamp NULL DEFAULT NULL COMMENT '描述更新时间',
+  `description_meta` json DEFAULT NULL COMMENT '结构化描述元数据',
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_post_idx` (`post_id`, `idx`),
   KEY `idx_post_id` (`post_id`),
   CONSTRAINT `post_images_ibfk_1` FOREIGN KEY (`post_id`) REFERENCES `posts` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='笔记图片表';
@@ -355,11 +362,12 @@ CREATE TABLE IF NOT EXISTS `post_index_jobs` (
 -- 21. AI 调用日志表
 CREATE TABLE IF NOT EXISTS `ai_usage_logs` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
-  `task_type` varchar(32) NOT NULL COMMENT 'content/audit/search/qa',
+  `task_type` varchar(32) NOT NULL COMMENT 'content/audit/search/qa/describe',
   `provider` varchar(32) DEFAULT NULL,
   `model` varchar(64) DEFAULT NULL,
   `user_id` bigint(20) DEFAULT NULL,
   `post_id` bigint(20) DEFAULT NULL,
+  `image_id` bigint(20) DEFAULT NULL,
   `audit_id` bigint(20) DEFAULT NULL,
   `status` tinyint(1) NOT NULL DEFAULT 0 COMMENT '0=ok,1=error,2=refused',
   `input_tokens` int(11) DEFAULT 0,
@@ -371,6 +379,7 @@ CREATE TABLE IF NOT EXISTS `ai_usage_logs` (
   PRIMARY KEY (`id`),
   KEY `idx_task_created` (`task_type`, `created_at`),
   KEY `idx_user_created` (`user_id`, `created_at`),
+  KEY `idx_image` (`image_id`),
   KEY `idx_audit` (`audit_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 调用用量与成本日志';
 
@@ -382,6 +391,23 @@ CREATE TABLE IF NOT EXISTS `system_settings` (
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '最后修改时间',
   PRIMARY KEY (`setting_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='系统运行配置（AI 开关等，不存密钥）';
+
+-- 23. 图片描述生成任务表
+CREATE TABLE IF NOT EXISTS `image_description_jobs` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `image_id` bigint(20) NOT NULL,
+  `post_id` bigint(20) NOT NULL,
+  `status` tinyint(1) NOT NULL DEFAULT 0 COMMENT '0=pending,1=running,2=done,3=failed',
+  `attempts` int(11) NOT NULL DEFAULT 0,
+  `next_run_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `image_hash` char(64) DEFAULT NULL,
+  `last_error` varchar(500) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_image` (`image_id`),
+  KEY `idx_status_next` (`status`, `next_run_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='图片描述生成任务';
 
 -- 插入默认管理员账户
 -- 密码: 123456

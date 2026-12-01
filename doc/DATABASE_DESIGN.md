@@ -2,12 +2,12 @@
 
 ## 概述
 
-数据库名 `xiaoshiliu`，共 22 张表，覆盖用户、内容、社交互动与审核管理。表顺序与编号与 [`init-database.sql`](../express-project/scripts/init-database.sql) 保持一致，字段变更请先改 SQL 再同步本文档。
+数据库名 `xiaoshiliu`，共 23 张表，覆盖用户、内容、社交互动与审核管理。表顺序与编号与 [`init-database.sql`](../express-project/scripts/init-database.sql) 保持一致，字段变更请先改 SQL 再同步本文档。
 
 - 字符集：`utf8mb4`
 - 排序规则：`utf8mb4_unicode_ci`
 - 存储引擎：`InnoDB`
-- 更新时间：2026-11-27
+- 更新时间：2026-12-01
 
 ## 1. 用户表 (users)
 
@@ -92,8 +92,14 @@
 | post_id | BIGINT | 笔记 ID，外键关联 posts |
 | image_url | VARCHAR(500) | 图片 URL |
 | description | VARCHAR(500) | 图片描述，可为空 |
+| idx | INT | 图片序号，从 0 开始 |
+| description_status | TINYINT(1) | 0=未生成，1=pending，2=done，3=failed，默认 0 |
+| description_model | VARCHAR(64) | 生成描述的模型，可为空 |
+| description_prompt_version | VARCHAR(16) | 提示词版本，可为空 |
+| description_updated_at | TIMESTAMP | 描述更新时间，可为空 |
+| description_meta | JSON | 生成用量等元数据，可为空 |
 
-**索引：** `PRIMARY KEY(id)`、`KEY idx_post_id(post_id)`
+**索引：** `PRIMARY KEY(id)`、`UNIQUE KEY uk_post_idx(post_id, idx)`、`KEY idx_post_id(post_id)`
 
 **外键：** `post_id` → `posts(id)` ON DELETE CASCADE
 
@@ -350,11 +356,12 @@
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | id | BIGINT | 主键，自增 |
-| task_type | VARCHAR(32) | content/audit/search/qa |
+| task_type | VARCHAR(32) | content/audit/search/qa/describe |
 | provider | VARCHAR(32) | 供应商标识，可为空 |
 | model | VARCHAR(64) | 模型名，可为空 |
 | user_id | BIGINT | 触发用户，可为空 |
 | post_id | BIGINT | 关联笔记，可为空 |
+| image_id | BIGINT | 关联图片，可为空 |
 | audit_id | BIGINT | 关联审核记录，可为空 |
 | status | TINYINT(1) | 0=ok，1=error，2=refused |
 | input_tokens | INT | 输入 token，默认 0 |
@@ -364,7 +371,7 @@
 | error_code | VARCHAR(64) | 错误/拒答代码，可为空 |
 | created_at | TIMESTAMP | 创建时间 |
 
-**索引：** `PRIMARY KEY(id)`、`KEY idx_task_created(task_type, created_at)`、`KEY idx_user_created(user_id, created_at)`、`KEY idx_audit(audit_id)`
+**索引：** `PRIMARY KEY(id)`、`KEY idx_task_created(task_type, created_at)`、`KEY idx_user_created(user_id, created_at)`、`KEY idx_image(image_id)`、`KEY idx_audit(audit_id)`
 
 **说明：** 不存 prompt 原文和用户隐私；AI 关闭时表为空。AI 审核证据另建 `ai_audit_logs`（后续批次）。
 
@@ -380,3 +387,22 @@
 **索引：** `PRIMARY KEY(setting_key)`
 
 **说明：** 保存后台 AI 配置页的功能开关与 RAG 服务参数（`feature_*`、`rag_*`）。应用启动时读取并覆盖 `.env` 默认值；保存后立即生效，不需要重启。**不存 API Key**，密钥仍放在 `rag-service/.env`。
+
+## 23. 图片描述生成任务表 (image_description_jobs)
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | BIGINT | 主键，自增 |
+| image_id | BIGINT | 图片 ID，唯一 |
+| post_id | BIGINT | 笔记 ID |
+| status | TINYINT(1) | 0=pending，1=running，2=done，3=failed，默认 0 |
+| attempts | INT | 已尝试次数，默认 0 |
+| next_run_at | DATETIME | 下次可执行时间 |
+| image_hash | CHAR(64) | 图片 URL 摘要，可为空 |
+| last_error | VARCHAR(500) | 最近错误，可为空 |
+| created_at | TIMESTAMP | 创建时间 |
+| updated_at | TIMESTAMP | 更新时间，自动更新 |
+
+**索引：** `PRIMARY KEY(id)`、`UNIQUE KEY uk_image(image_id)`、`KEY idx_status_next(status, next_run_at)`
+
+**说明：** 一张图片一条任务，发布/编辑时只给新增或替换的图片入队；已有描述（含文字配图）不入队。worker 失败按次数指数退避，达到上限置 `status=3` 并同步 `post_images.description_status=3`，不写空描述。

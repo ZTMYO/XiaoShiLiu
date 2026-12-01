@@ -20,6 +20,9 @@ const { startAutoUnbanService } = require('./utils/autoUnban');
 const { startSensitiveWordCheckService } = require('./utils/sensitiveWordScheduler');
 // 导入搜索联想索引服务
 const { startSuggestService } = require('./utils/searchSuggest');
+// 图片描述与 RAG 索引队列
+const { startImageDescriptionWorker } = require('./services/imageDescriptionJobs');
+const { startIndexWorker } = require('./services/indexJobs');
 // 导入违规词库加载（发布评论时需实时检测，词库必须在服务监听前就绪）
 const { loadSensitiveWords } = require('./scripts/local-sensitive-word-check');
 
@@ -161,6 +164,10 @@ async function startServer() {
 
   // 启动搜索联想索引（异步构建，不阻塞服务启动）
   startSuggestService();
+
+  // 后台队列按运行配置自行判断开关，关闭时不产生模型调用
+  startImageDescriptionWorker();
+  startIndexWorker();
 }
 
 startServer();

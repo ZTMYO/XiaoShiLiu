@@ -13,7 +13,9 @@ const {
 const { extractMentionedUsers, hasMentions } = require('../utils/mentionParser')
 const NotificationHelper = require('../utils/notificationHelper')
 const { getAiSettings, updateAiSettings } = require('../services/aiSettings')
-const { findSensitiveWords } = require('../scripts/local-sensitive-word-check')
+const { enqueueImageDescriptions, clearImageDescriptionJobs } = require('../services/imageDescriptionJobs')
+const { markPostIndexDirty } = require('../services/indexJobs')
+const { findSensitiveWords, findSensitiveWordMatches } = require('../scripts/local-sensitive-word-check')
 
 // 受限部署（演示站）统一拦截后台写操作；本地默认开启，线上用 FEATURE_ADMIN_WRITE=false 关闭
 router.use((req, res, next) => {
@@ -29,25 +31,30 @@ function diagnosePost(post) {
   const diagnosis = {}
   const words = new Set()
 
-  const titleHits = findSensitiveWords(post.title || '')
+  const titleHits = findSensitiveWordMatches(post.title || '')
   if (titleHits.length > 0) {
     diagnosis.title = titleHits[0]
     titleHits.forEach(word => words.add(word))
   }
 
-  const contentHits = findSensitiveWords(post.content || '')
+  const contentHits = findSensitiveWordMatches(post.content || '')
   if (contentHits.length > 0) {
     diagnosis.content = contentHits[0]
     contentHits.forEach(word => words.add(word))
   }
 
-  const hitTags = (post.tags || []).filter(tag => findSensitiveWords(tag.name).length > 0)
+  const hitTags = (post.tags || []).filter(tag => findSensitiveWordMatches(tag.name).length > 0)
   if (hitTags.length > 0) {
     diagnosis.tags = hitTags.map(tag => ({ id: tag.id, name: tag.name }))
     hitTags.forEach(tag => words.add(tag.name))
   }
 
-  if (words.size > 0) diagnosis.words = [...words]
+  if (words.size > 0) {
+    const list = [...words].filter(Boolean)
+    diagnosis.words = list.filter(word => !list.some(other =>
+      other !== word && other.toLowerCase().includes(word.toLowerCase())
+    ))
+  }
 
   return diagnosis
 }
@@ -156,17 +163,21 @@ const postsCrudConfig = {
       }
 
       // 插入图片
-      if (allImages.length > 0) {
-        for (const imageUrl of allImages) {
-          const cleanUrl = imageUrl ? imageUrl.trim().replace(/\`/g, '').replace(/\s+/g, '') : ''
-          if (cleanUrl) {
-            await pool.execute(
-              'INSERT INTO post_images (post_id, image_url) VALUES (?, ?)',
-              [String(postId), cleanUrl]
-            )
-          }
-        }
+      const imageIds = []
+      const cleanImages = [...new Set(allImages
+        .map(imageUrl => imageUrl ? imageUrl.trim().replace(/\`/g, '').replace(/\s+/g, '') : '')
+        .filter(Boolean))]
+      for (const [index, cleanUrl] of cleanImages.entries()) {
+        const [imageResult] = await pool.execute(
+          'INSERT INTO post_images (post_id, image_url, idx) VALUES (?, ?, ?)',
+          [String(postId), cleanUrl, index]
+        )
+        imageIds.push(imageResult.insertId)
       }
+
+      await enqueueImageDescriptions({ postId, imageIds }).catch(error => {
+        console.warn('图片描述入队失败:', error.message)
+      })
     }
 
     // 处理标签
@@ -240,6 +251,8 @@ const postsCrudConfig = {
         [String(postId), video_url, cover_url || null]
       )
     }
+
+    await markPostIndexDirty(postId)
   },
 
   // 更新前的处理
@@ -258,7 +271,16 @@ const postsCrudConfig = {
 
     // 更新图片信息
     if (images !== undefined || image_urls !== undefined) {
-      // 删除原有图片
+      // 后台可能只改标题，先把原有描述按 URL 留一份
+      const [oldImageRows] = await pool.execute(
+        `SELECT id, image_url, description, description_status, description_model,
+                description_prompt_version, description_updated_at, description_meta
+         FROM post_images WHERE post_id = ?`,
+        [String(postId)]
+      )
+      const oldImages = new Map(oldImageRows.map(row => [row.image_url, row]))
+
+      await clearImageDescriptionJobs(oldImageRows.map(row => row.id))
       await pool.execute('DELETE FROM post_images WHERE post_id = ?', [String(postId)])
 
       // 使用Set来避免重复的图片URL
@@ -292,17 +314,34 @@ const postsCrudConfig = {
 
       // 插入新图片
       const allImages = Array.from(allImagesSet)
-      if (allImages.length > 0) {
-        for (const imageUrl of allImages) {
-          const cleanUrl = imageUrl ? imageUrl.trim().replace(/\`/g, '').replace(/\s+/g, '') : ''
-          if (cleanUrl) {
-            await pool.execute(
-              'INSERT INTO post_images (post_id, image_url) VALUES (?, ?)',
-              [postId, cleanUrl]
-            )
-          }
-        }
+      const imageIds = []
+      for (const [index, imageUrl] of allImages.entries()) {
+        const cleanUrl = imageUrl ? imageUrl.trim().replace(/\`/g, '').replace(/\s+/g, '') : ''
+        if (!cleanUrl) continue
+        const old = oldImages.get(cleanUrl)
+        const [imageResult] = await pool.execute(
+          `INSERT INTO post_images
+            (post_id, image_url, idx, description, description_status, description_model,
+             description_prompt_version, description_updated_at, description_meta)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            postId,
+            cleanUrl,
+            index,
+            old ? old.description : null,
+            old && old.description ? 2 : 0,
+            old ? old.description_model : null,
+            old ? old.description_prompt_version : null,
+            old ? old.description_updated_at : null,
+            old ? old.description_meta : null
+          ]
+        )
+        imageIds.push(imageResult.insertId)
       }
+
+      await enqueueImageDescriptions({ postId, imageIds }).catch(error => {
+        console.warn('图片描述入队失败:', error.message)
+      })
     }
 
     // 处理视频更新 - 只要有任何视频相关字段就触发处理
@@ -433,6 +472,16 @@ const postsCrudConfig = {
         }
       }
     }
+
+    await markPostIndexDirty(postId)
+  },
+
+  // 删除后让检索索引重建，旧内容才会从搜索结果里消失
+  afterDelete: async (ids) => {
+    for (const id of ids) {
+      await pool.execute('DELETE FROM image_description_jobs WHERE post_id = ?', [id]).catch(() => {})
+      await markPostIndexDirty(id, 1)
+    }
   },
 
   // 删除前的处理（减少标签使用次数）
@@ -502,9 +551,14 @@ const postsCrudConfig = {
           post.images = []
         }
       } else {
-        // 图文笔记：获取图片信息
-        const [images] = await pool.execute('SELECT image_url FROM post_images WHERE post_id = ?', [String(postId)])
+        // 图文笔记：获取图片信息，审核详情需要看到描述和生成状态
+        const [images] = await pool.execute(
+          `SELECT id, image_url, description, description_status, description_model, description_updated_at
+           FROM post_images WHERE post_id = ? ORDER BY id`,
+          [String(postId)]
+        )
         post.images = images.map(img => img.image_url)
+        post.image_items = images
       }
 
       // 获取笔记标签
@@ -516,6 +570,34 @@ const postsCrudConfig = {
       `, [String(postId)])
       post.tags = tags
       post.diagnosis = diagnosePost(post)
+
+      // 举报转入审核的内容，把最近一次确认违规的举报信息一并带回
+      const [reportRows] = await pool.execute(
+        `SELECT id, reason, detail, handle_note, handled_at
+         FROM reports
+         WHERE target_type = 1 AND target_id = ? AND status = 1
+         ORDER BY id DESC
+         LIMIT 1`,
+        [String(postId)]
+      )
+      if (reportRows.length) {
+        post.report_id = reportRows[0].id
+        post.report_reason = reportRows[0].reason
+        post.report_detail = reportRows[0].detail
+        post.report_handle_note = reportRows[0].handle_note
+      }
+
+      // 最近审核记录（只取本笔记）
+      const [auditRows] = await pool.execute(
+        `SELECT a.status, a.audit_time, a.admin_id, ad.username AS admin_name
+         FROM audit a
+         LEFT JOIN admin ad ON ad.id = a.admin_id
+         WHERE a.type = 3 AND a.target_id = ?
+         ORDER BY a.id DESC
+         LIMIT 5`,
+        [String(postId)]
+      )
+      post.audit_history = auditRows
 
       return post
     },
@@ -644,10 +726,22 @@ const postsCrudConfig = {
         SELECT p.id, p.user_id, p.title, p.content, p.type, p.category_id, c.name as category,
                p.view_count, p.like_count, p.collect_count, p.comment_count,
                p.status, p.created_at,
+               rep.id AS report_id, rep.reason AS report_reason,
+               rep.detail AS report_detail, rep.handle_note AS report_handle_note,
                u.nickname, COALESCE(u.user_id, CONCAT('user', LPAD(u.id, 3, '0'))) as user_display_id
         FROM posts p
         LEFT JOIN users u ON p.user_id = u.id
         LEFT JOIN categories c ON p.category_id = c.id
+        LEFT JOIN (
+          SELECT r.target_id, r.id, r.reason, r.detail, r.handle_note
+          FROM reports r
+          JOIN (
+            SELECT target_id, MAX(id) AS id
+            FROM reports
+            WHERE target_type = 1 AND status = 1
+            GROUP BY target_id
+          ) latest ON latest.id = r.id
+        ) rep ON rep.target_id = p.id
         ${whereClause}
         ${orderClause}
         LIMIT ? OFFSET ?
@@ -798,6 +892,8 @@ router.put('/posts-audit/:id/approve', adminAuth, async (req, res) => {
       [adminId, String(postId)]
     )
 
+    await markPostIndexDirty(postId)
+
     res.json({
       code: RESPONSE_CODES.SUCCESS,
       message: '审核通过成功'
@@ -869,6 +965,8 @@ router.put('/posts-audit/:id/reject', adminAuth, async (req, res) => {
       'UPDATE audit SET status = 2, audit_time = NOW(), admin_id = ? WHERE type = 3 AND target_id = ?',
       [adminId, String(postId)]
     )
+
+    await markPostIndexDirty(postId, 1)
 
     res.json({
       code: RESPONSE_CODES.SUCCESS,
@@ -1058,20 +1156,32 @@ const commentsCrudConfig = {
         SELECT c.id, c.content, c.parent_id, c.like_count, c.created_at, c.status, c.is_pinned,
                c.user_id, u.nickname, u.avatar as user_avatar, u.location as user_location,
                u.verified, u.id as user_auto_id,
+               rep.id AS report_id, rep.reason AS report_reason,
+               rep.detail AS report_detail, rep.handle_note AS report_handle_note,
                COALESCE(u.user_id, CONCAT('user', LPAD(u.id, 3, '0'))) as user_display_id,
                p.id as post_id, p.title as post_title
         FROM comments c
         LEFT JOIN users u ON c.user_id = u.id
         LEFT JOIN posts p ON c.post_id = p.id
+        LEFT JOIN (
+          SELECT r.target_id, r.id, r.reason, r.detail, r.handle_note
+          FROM reports r
+          JOIN (
+            SELECT target_id, MAX(id) AS id
+            FROM reports
+            WHERE target_type = 2 AND status = 1
+            GROUP BY target_id
+          ) latest ON latest.id = r.id
+        ) rep ON rep.target_id = c.id
         ${whereClause}
         ${orderClause}
         LIMIT ? OFFSET ?
       `
       const [comments] = await pool.execute(dataQuery, [...params, String(limit), String(offset)])
 
-      // 评论只有内容维度，命中后标记供审核页展示与预览高亮
+      // 评论只有内容维度，命中后标记供审核页展示与高亮
       comments.forEach(comment => {
-        const hits = findSensitiveWords(comment.content || '')
+        const hits = findSensitiveWordMatches(comment.content || '')
         if (hits.length > 0) comment.diagnosis = { content: hits[0], words: hits }
       })
 
@@ -3289,6 +3399,10 @@ router.get('/reports', adminAuth, async (req, res) => {
           ELSE c.content
         END AS target_summary,
         CASE r.target_type
+          WHEN 1 THEN p.title
+          ELSE cp.title
+        END AS target_title,
+        CASE r.target_type
           WHEN 1 THEN p.status
           ELSE c.status
         END AS target_status,
@@ -3300,6 +3414,7 @@ router.get('/reports', adminAuth, async (req, res) => {
       LEFT JOIN users ru ON r.reporter_id = ru.id
       LEFT JOIN posts p ON r.target_type = 1 AND r.target_id = p.id
       LEFT JOIN comments c ON r.target_type = 2 AND r.target_id = c.id
+      LEFT JOIN posts cp ON c.post_id = cp.id
       ${whereClause}
       ORDER BY r.created_at DESC
       LIMIT ${limitNum} OFFSET ${offset}`,
@@ -3352,6 +3467,77 @@ router.get('/reports/stats', adminAuth, async (req, res) => {
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
       code: RESPONSE_CODES.ERROR,
       message: '获取举报工单统计失败'
+    })
+  }
+})
+
+// 举报详情：工单信息 + 被举报内容，供审核页右侧详情展示
+router.get('/reports/:id', adminAuth, async (req, res) => {
+  try {
+    const reportId = req.params.id
+    const [reportRows] = await pool.execute(
+      `SELECT r.id, r.reporter_id, r.target_type, r.target_id, r.reason, r.detail,
+              r.status, r.handle_note, r.created_at, r.handled_at,
+              ru.user_id AS reporter_display_id, ru.nickname AS reporter_nickname,
+              ru.avatar AS reporter_avatar
+       FROM reports r
+       LEFT JOIN users ru ON ru.id = r.reporter_id
+       WHERE r.id = ?`,
+      [String(reportId)]
+    )
+
+    if (!reportRows.length) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({
+        code: RESPONSE_CODES.NOT_FOUND,
+        message: '举报工单不存在'
+      })
+    }
+
+    const report = reportRows[0]
+    let target = null
+
+    if (report.target_type === 1) {
+      const [postRows] = await pool.execute(
+        `SELECT p.id, p.title, p.content, p.type, p.status, p.created_at,
+                p.category_id, c.name AS category,
+                u.nickname, u.user_id AS author_display_id
+         FROM posts p
+         LEFT JOIN users u ON u.id = p.user_id
+         LEFT JOIN categories c ON c.id = p.category_id
+         WHERE p.id = ?`,
+        [String(report.target_id)]
+      )
+      if (postRows.length) {
+        target = postRows[0]
+        const [images] = await pool.execute(
+          'SELECT image_url FROM post_images WHERE post_id = ? ORDER BY idx, id',
+          [String(report.target_id)]
+        )
+        target.images = images.map(image => image.image_url)
+      }
+    } else {
+      const [commentRows] = await pool.execute(
+        `SELECT c.id, c.content, c.status, c.created_at, c.post_id, c.parent_id,
+                u.nickname, u.user_id AS author_display_id, p.title AS post_title
+         FROM comments c
+         LEFT JOIN users u ON u.id = c.user_id
+         LEFT JOIN posts p ON p.id = c.post_id
+         WHERE c.id = ?`,
+        [String(report.target_id)]
+      )
+      if (commentRows.length) target = commentRows[0]
+    }
+
+    res.json({
+      code: RESPONSE_CODES.SUCCESS,
+      message: 'success',
+      data: { report, target }
+    })
+  } catch (error) {
+    console.error('获取举报详情失败:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
+      code: RESPONSE_CODES.ERROR,
+      message: '获取举报详情失败'
     })
   }
 })

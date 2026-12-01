@@ -64,6 +64,13 @@ async function getAiStats() {
       failed: 0,
       done: 0
     },
+    descriptionJobs: {
+      total: 0,
+      pending: 0,
+      running: 0,
+      failed: 0,
+      done: 0
+    },
     recentUsage: [],
     recentJobs: []
   };
@@ -100,13 +107,13 @@ async function getAiStats() {
     const [jobRows] = await pool.query(
       'SELECT status, COUNT(*) AS count FROM post_index_jobs GROUP BY status'
     );
-    const counts = Object.fromEntries(jobRows.map(row => [row.status, Number(row.count) || 0]));
+    const counts = Object.fromEntries(jobRows.map(row => [Number(row.status), Number(row.count) || 0]));
     stats.jobs = {
       total: Object.values(counts).reduce((sum, count) => sum + count, 0),
-      pending: counts.pending || 0,
-      running: counts.running || 0,
-      failed: counts.failed || 0,
-      done: counts.done || 0
+      pending: counts[0] || 0,
+      running: counts[1] || 0,
+      done: counts[2] || 0,
+      failed: counts[3] || 0
     };
 
     const [recentJobs] = await pool.query(
@@ -116,6 +123,22 @@ async function getAiStats() {
        LIMIT 8`
     );
     stats.recentJobs = recentJobs;
+  } catch (error) {
+    if (error.code !== 'ER_NO_SUCH_TABLE') throw error;
+  }
+
+  try {
+    const [jobRows] = await pool.query(
+      'SELECT status, COUNT(*) AS count FROM image_description_jobs GROUP BY status'
+    );
+    const counts = Object.fromEntries(jobRows.map(row => [Number(row.status), Number(row.count) || 0]));
+    stats.descriptionJobs = {
+      total: Object.values(counts).reduce((sum, count) => sum + count, 0),
+      pending: counts[0] || 0,
+      running: counts[1] || 0,
+      done: counts[2] || 0,
+      failed: counts[3] || 0
+    };
   } catch (error) {
     if (error.code !== 'ER_NO_SUCH_TABLE') throw error;
   }

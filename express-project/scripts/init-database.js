@@ -96,6 +96,9 @@ class DatabaseInitializer {
       // 创建 AI 调用日志表
       await this.createAiUsageLogsTable(connection);
 
+      // 创建图片描述生成任务表
+      await this.createImageDescriptionJobsTable(connection);
+
       // 创建系统运行配置表（AI 开关）
       await this.createSystemSettingsTable(connection);
 
@@ -219,7 +222,14 @@ class DatabaseInitializer {
         \`post_id\` bigint(20) NOT NULL COMMENT '笔记ID',
         \`image_url\` varchar(500) NOT NULL COMMENT '图片URL',
         \`description\` varchar(500) DEFAULT NULL COMMENT '图片描述，可为空',
+        \`idx\` int(11) NOT NULL DEFAULT 0 COMMENT '图片序号，0 起',
+        \`description_status\` tinyint(1) NOT NULL DEFAULT 0 COMMENT '0=未生成,1=pending,2=done,3=failed',
+        \`description_model\` varchar(64) DEFAULT NULL COMMENT '生成描述的模型',
+        \`description_prompt_version\` varchar(16) DEFAULT NULL COMMENT '提示词版本',
+        \`description_updated_at\` timestamp NULL DEFAULT NULL COMMENT '描述更新时间',
+        \`description_meta\` json DEFAULT NULL COMMENT '结构化描述元数据',
         PRIMARY KEY (\`id\`),
+        UNIQUE KEY \`uk_post_idx\` (\`post_id\`, \`idx\`),
         KEY \`idx_post_id\` (\`post_id\`),
         CONSTRAINT \`post_images_ibfk_1\` FOREIGN KEY (\`post_id\`) REFERENCES \`posts\` (\`id\`) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='笔记图片表';
@@ -541,11 +551,12 @@ class DatabaseInitializer {
     const sql = `
       CREATE TABLE IF NOT EXISTS \`ai_usage_logs\` (
         \`id\` bigint(20) NOT NULL AUTO_INCREMENT,
-        \`task_type\` varchar(32) NOT NULL COMMENT 'content/audit/search/qa',
+        \`task_type\` varchar(32) NOT NULL COMMENT 'content/audit/search/qa/describe',
         \`provider\` varchar(32) DEFAULT NULL,
         \`model\` varchar(64) DEFAULT NULL,
         \`user_id\` bigint(20) DEFAULT NULL,
         \`post_id\` bigint(20) DEFAULT NULL,
+        \`image_id\` bigint(20) DEFAULT NULL,
         \`audit_id\` bigint(20) DEFAULT NULL,
         \`status\` tinyint(1) NOT NULL DEFAULT 0 COMMENT '0=ok,1=error,2=refused',
         \`input_tokens\` int(11) DEFAULT 0,
@@ -557,11 +568,34 @@ class DatabaseInitializer {
         PRIMARY KEY (\`id\`),
         KEY \`idx_task_created\` (\`task_type\`, \`created_at\`),
         KEY \`idx_user_created\` (\`user_id\`, \`created_at\`),
+        KEY \`idx_image\` (\`image_id\`),
         KEY \`idx_audit\` (\`audit_id\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 调用用量与成本日志';
     `;
     await connection.execute(sql);
     console.log('✓ ai_usage_logs 表创建成功');
+  }
+
+  async createImageDescriptionJobsTable(connection) {
+    const sql = `
+      CREATE TABLE IF NOT EXISTS \`image_description_jobs\` (
+        \`id\` bigint(20) NOT NULL AUTO_INCREMENT,
+        \`image_id\` bigint(20) NOT NULL,
+        \`post_id\` bigint(20) NOT NULL,
+        \`status\` tinyint(1) NOT NULL DEFAULT 0 COMMENT '0=pending,1=running,2=done,3=failed',
+        \`attempts\` int(11) NOT NULL DEFAULT 0,
+        \`next_run_at\` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`image_hash\` char(64) DEFAULT NULL,
+        \`last_error\` varchar(500) DEFAULT NULL,
+        \`created_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (\`id\`),
+        UNIQUE KEY \`uk_image\` (\`image_id\`),
+        KEY \`idx_status_next\` (\`status\`, \`next_run_at\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='图片描述生成任务';
+    `;
+    await connection.execute(sql);
+    console.log('✓ image_description_jobs 表创建成功');
   }
 
   async createSystemSettingsTable(connection) {

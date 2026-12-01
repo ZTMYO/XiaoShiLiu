@@ -51,8 +51,9 @@ const isComposing = ref(false)
 
 // placeholder 只由「有没有输入字符」决定。不能用 DOM 判断空不空：回车后的空行是 <div><br></div>，
 // :only-child 不把裸文本节点算作兄弟，会把它误判成「空」，占位符就压到第一行的字上。
-// 也不能按 trim 判断：空格虽然提交时算无效内容，但光标那格确实被占住了，占位符再盖上去就重叠了
-const isEmpty = computed(() => !props.modelValue)
+// 也不能按 trim 判断：空格虽然提交时算无效内容，但光标那格确实被占住了，占位符再盖上去就重叠了。
+// 输入法合成期间模型值还没提交，但 DOM 里已经有拼音，也必须先把占位符收起来
+const isEmpty = computed(() => !props.modelValue && !isComposing.value)
 
 const ensureMentionLinksNonEditable = () => {
   if (!inputRef.value) return
@@ -158,24 +159,34 @@ const convertMentionLinksToText = (html) => {
   })
 
   // 将div标签转换为换行符，保持文本格式
-  const processNode = (node) => {
+  const processNode = (node, insideBlock = false) => {
     let result = ''
-    for (let child of node.childNodes) {
+    let blockCount = 0
+    const children = Array.from(node.childNodes)
+
+    for (let index = 0; index < children.length; index++) {
+      const child = children[index]
       if (child.nodeType === Node.TEXT_NODE) {
         result += child.textContent
       } else if (child.nodeType === Node.ELEMENT_NODE) {
-        if (child.tagName === 'DIV') {
-          // div标签表示换行，在前面添加换行符（除非是第一个div）
-          if (result.length > 0) {
+        if (child.tagName === 'DIV' || child.tagName === 'P') {
+          // 行块之间的边界只算一次换行，不能再用上一块的结果长度猜
+          if (result.length > 0 || blockCount > 0) {
             result += '\n'
           }
-          result += processNode(child)
+          result += processNode(child, true)
+          blockCount++
         } else if (child.tagName === 'BR') {
-          // 块内只有 <br> 时它只是空行的占位符，换行已由 DIV 分支计入
-          const isPlaceholder = child.parentNode && child.parentNode.childNodes.length === 1
-          if (!isPlaceholder) {
-            result += '\n'
-          }
+          // 行块末尾的 <br> 只是浏览器留的占位符，视觉上不占一行；
+          // 把它当成换行会多出空行，真正的行间距由 DIV 边界负责
+          const hasFollowingContent = children.slice(index + 1).some((next) => {
+            if (next.nodeType === Node.TEXT_NODE) return next.textContent.length > 0
+            if (next.nodeType !== Node.ELEMENT_NODE) return false
+            if (next.tagName === 'BR' || next.tagName === 'IMG') return true
+            return next.textContent.length > 0
+          })
+          if (insideBlock && !hasFollowingContent) continue
+          result += '\n'
         } else if (child.tagName === 'A' && child.classList.contains('mention-link')) {
           // 保持mention链接的HTML格式
           result += child.outerHTML
@@ -183,7 +194,7 @@ const convertMentionLinksToText = (html) => {
           result += stickerMarkerFromNode(child)
         } else {
           // 其他标签直接处理内容
-          result += processNode(child)
+          result += processNode(child, insideBlock)
         }
       }
     }

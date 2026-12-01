@@ -3156,6 +3156,19 @@ Content-Type: application/json
 
 **说明**: 管理员可查看所有状态的笔记
 
+**响应数据**:
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | int | 笔记ID |
+| title/content | string | 标题与正文 |
+| category | string | 分类名称 |
+| nickname/user_display_id | string | 作者信息 |
+| images | array | 图片URL列表 |
+| image_items | array | 图片明细：`id`、`image_url`、`description`、`description_status`、`description_model`、`description_updated_at` |
+| tags | array | 标签列表 |
+| diagnosis | object | 违规诊断结果 |
+| audit_history | array | 最近审核记录：`status`、`audit_time`、`admin_id`、`admin_name` |
+
 #### 5.3 创建笔记
 **接口地址**: `POST /api/admin/posts`
 **需要认证**: 是

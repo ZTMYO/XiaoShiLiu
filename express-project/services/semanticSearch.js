@@ -321,6 +321,31 @@ function includesQuery(text, query) {
   return tokens.length > 1 && tokens.every(token => source.includes(token));
 }
 
+/** 精确短语命中的笔记可能被向量召回漏掉，单独从主库补进来 */
+async function fetchExactPostIds(query, type, limit) {
+  const escaped = String(query).replace(/[\\%_]/g, '\\$&');
+  const like = `%${escaped}%`;
+  const conditions = ['p.status = 0', '(p.title LIKE ? OR p.content LIKE ?)'];
+  const params = [like, like];
+
+  if (type === 'posts') {
+    conditions.push('p.type = 1');
+  } else if (type === 'videos') {
+    conditions.push('p.type = 2');
+  }
+
+  const [rows] = await pool.query(
+    `SELECT p.id
+     FROM posts p
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY (p.title LIKE ?) DESC, (p.content LIKE ?) DESC, p.created_at DESC
+     LIMIT ?`,
+    [...params, like, like, Math.max(1, Math.min(limit, 50))]
+  );
+
+  return rows.map(row => String(row.id));
+}
+
 /** 文字类图片不作为视觉主体召回，避免把文字卡片里的装饰色块当成真实场景 */
 function isTextImageDescription(description) {
   const text = String(description || '');
@@ -523,19 +548,24 @@ function rankByArticle(posts, hitMap, query, intent) {
     const titleHit = includesQuery(post.title, query);
     const exactTitle = normalize(post.title) === normalize(query) ||
       (titleHit && normalize(query).length >= 8);
+    // 只有长句才把正文原句当强信号，避免短词命中正文后压过标题和标签
+    const exactPhraseQuery = normalize(query).length >= 6;
+    const fullContentHit = exactPhraseQuery && normalize(post.content).includes(normalize(query));
+    const contentHit = exactPhraseQuery && includesQuery(post.content, query);
     const tagLexical = (post.tags || []).some(tag => includesQuery(tag.name, query));
     const tagIntent = scoreTagIntent(post.tags, intentTags);
     const articleSignal = titleHit || tagLexical || tagIntent >= TAG_INTENT_MIN;
     const hasText = hit.sources.has('text');
     const hasImage = hit.sources.has('image');
 
-    if (shortQuery && !articleSignal) continue;
-    if (!hasText && !articleSignal) continue;
+    if (shortQuery && !articleSignal && !fullContentHit) continue;
+    if (!hasText && !articleSignal && !contentHit) continue;
     const categoryMismatch = categorySet && post.category_name && !categorySet.has(post.category_name);
     const categoryPenalty = categoryMismatch ? 0.6 : 0;
 
-    // 文章标题/标签是主信号，分类只做扣分；图片只占很小权重。
+    // 正文原句命中优先于普通语义命中，避免“搜原句却排不到第一”。
     const score =
+      (fullContentHit ? 2.5 : contentHit ? 0.8 : 0) +
       (exactTitle ? 2 : 0) +
       (titleHit ? 0.8 : 0) +
       tagIntent +
@@ -678,6 +708,30 @@ async function searchSemantic({ keyword, tag, type, page, limit, currentUserId }
   }
 
   const merged = mergeHits(postHits, imageHits);
+
+  // 向量召回可能漏掉正文原句，单独补主库精确命中的 post_id
+  if (normalize(query).length >= 6) {
+    try {
+      const exactIds = await fetchExactPostIds(query, type, requestLimit);
+      const existing = new Set(merged.map(item => item.postId));
+      for (const postId of exactIds) {
+        if (existing.has(postId)) continue;
+        existing.add(postId);
+        merged.push({
+          postId,
+          postTitle: '',
+          score: 0,
+          strength: 0,
+          imageUrl: null,
+          imageStrength: -1,
+          sources: new Set(['text'])
+        });
+      }
+    } catch (error) {
+      console.warn('精确短语补召回失败，不影响语义结果:', error.message);
+    }
+  }
+
   if (!merged.length) {
     await logUsage(partialError ? 1 : 0, partialError ? 'RAG_PARTIAL' : null);
     return null;

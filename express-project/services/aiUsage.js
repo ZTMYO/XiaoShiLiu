@@ -11,6 +11,7 @@ async function recordAiUsage({
   model = null,
   userId = null,
   postId = null,
+  imageId = null,
   auditId = null,
   status = 0,
   inputTokens = 0,
@@ -22,15 +23,16 @@ async function recordAiUsage({
   try {
     await pool.execute(
       `INSERT INTO ai_usage_logs
-        (task_type, provider, model, user_id, post_id, audit_id, status,
+        (task_type, provider, model, user_id, post_id, image_id, audit_id, status,
          input_tokens, output_tokens, cost, latency_ms, error_code)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         String(taskType).slice(0, 32),
         provider ? String(provider).slice(0, 32) : null,
         model ? String(model).slice(0, 64) : null,
         userId || null,
         postId || null,
+        imageId || null,
         auditId || null,
         Number(status) || 0,
         Math.max(0, Math.floor(Number(inputTokens) || 0)),

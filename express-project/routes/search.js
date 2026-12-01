@@ -120,15 +120,21 @@ router.get('/', optionalAuth, async (req, res) => {
 
 
 
-      // 搜索笔记
+      // 搜索笔记：关键词命中时，标题/正文包含完整查询的笔记排在前面
+      const keywordLike = keyword.trim() ? `%${keyword}%` : ''
+      const orderClause = keyword.trim()
+        ? 'ORDER BY (p.title LIKE ?) DESC, (p.content LIKE ?) DESC, p.created_at DESC'
+        : 'ORDER BY p.created_at DESC'
+      const orderParams = keyword.trim() ? [keywordLike, keywordLike] : []
+
       const [postRows] = await pool.execute(
         `SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.location
          FROM posts p
          LEFT JOIN users u ON p.user_id = u.id
          ${whereClause}
-         ORDER BY p.created_at DESC
+         ${orderClause}
          LIMIT ? OFFSET ?`,
-        [...queryParams, limit.toString(), offset.toString()]
+        [...queryParams, ...orderParams, limit.toString(), offset.toString()]
       );
 
       // 获取每个笔记的图片、标签和用户点赞收藏状态

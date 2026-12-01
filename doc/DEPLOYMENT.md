@@ -115,12 +115,18 @@ CORS_ORIGIN=http://localhost:5173       # 允许跨域的前端地址
 初始化数据库并启动服务：
 
 ```bash
-npm run init-db        # 建库建表
+npm run init-db        # 建库建表（全新安装）
 npm run generate-data  # 生成示例数据（可选）
 npm start              # 启动服务，默认 http://localhost:3001
 ```
 
-> 数据库相关脚本都在 `express-project/scripts/` 下：`init-database.js`（建库建表）、`init-database.sql`（纯 SQL 版，可直接在 MySQL 客户端执行）、`generate-data.js`（生成示例数据）、`update-sample-images.js`（刷新示例图链接）。
+已有数据库升级（新增图片描述状态与任务表）：
+
+```bash
+npm run migrate-image-description
+```
+
+> 数据库相关脚本都在 `express-project/scripts/` 下：`init-database.js`（建库建表）、`init-database.sql`（纯 SQL 版，可直接在 MySQL 客户端执行）、`migrate-image-description.js`（已有库补图片描述字段/任务表）、`generate-data.js`（生成示例数据）、`update-sample-images.js`（刷新示例图链接）。
 
 ### 3. 前端配置
 

@@ -108,8 +108,8 @@
           </div>
           <div class="record-summary">
             <span>索引任务 {{ stats.jobs.total }}</span>
-            <span>待处理 {{ stats.jobs.pending }}</span>
-            <span class="danger">失败 {{ stats.jobs.failed }}</span>
+            <span>待处理 {{ (stats.jobs.pending || 0) + (stats.descriptionJobs?.pending || 0) }}</span>
+            <span class="danger">失败 {{ (stats.jobs.failed || 0) + (stats.descriptionJobs?.failed || 0) }}</span>
           </div>
         </div>
 
@@ -165,6 +165,7 @@ const form = ref({
   features: {
     rag: false,
     semanticSearch: false,
+    imageDescription: false,
     qa: false,
     semanticModeration: false,
     aiContent: false
@@ -180,11 +181,13 @@ const service = ref({ ok: false, ready: false, message: '' })
 const stats = ref({
   usage: { total: 0, inputTokens: 0, outputTokens: 0, cost: 0 },
   jobs: { total: 0, pending: 0, failed: 0, done: 0 },
+  descriptionJobs: { total: 0, pending: 0, failed: 0, done: 0 },
   recentUsage: []
 })
 
 const featureItems = [
   { key: 'semanticSearch', label: '混合检索' },
+  { key: 'imageDescription', label: '图片描述生成' },
   { key: 'qa', label: '检索问答' },
   { key: 'semanticModeration', label: '语义审核' },
   { key: 'aiContent', label: 'AI 辅助创作' }
@@ -276,7 +279,7 @@ function formatTime(value) {
 }
 
 function taskLabel(type) {
-  return { search: '搜索', audit: '审核', qa: '问答', content: '创作' }[type] || type || '-'
+  return { search: '搜索', audit: '审核', qa: '问答', content: '创作', describe: '图片描述' }[type] || type || '-'
 }
 
 onMounted(load)

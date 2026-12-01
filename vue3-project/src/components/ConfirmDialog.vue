@@ -111,9 +111,12 @@ watch(() => props.visible, (newVisible) => {
   max-height: 90vh;
   overflow: hidden;
   border: 1px solid var(--border-color-primary);
+  display: flex;
+  flex-direction: column;
 }
 
 .dialog-header {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -148,6 +151,9 @@ watch(() => props.visible, (newVisible) => {
 }
 
 .dialog-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   padding: 24px;
 }
 
@@ -157,10 +163,14 @@ watch(() => props.visible, (newVisible) => {
   line-height: 1.5;
   color: var(--text-color-primary);
   white-space: pre-line;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .dialog-actions {
+  flex: none;
   padding: 16px 24px 24px;
+  border-top: 1px solid var(--border-color-primary);
 }
 
 .form-actions {

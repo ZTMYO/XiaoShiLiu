@@ -10,6 +10,8 @@ const { sanitizeContent } = require('../utils/contentSecurity');
 const {
   CANDIDATE_SIZE, CATEGORY_POOL_LIMIT, hashSeed, buildRecommendOrder, buildCategoryOrder
 } = require('../utils/recommendFeed');
+const { enqueueImageDescriptions, clearImageDescriptionJobs } = require('../services/imageDescriptionJobs');
+const { markPostIndexDirty } = require('../services/indexJobs');
 
 // 获取笔记列表
 router.get('/', optionalAuth, async (req, res) => {
@@ -632,14 +634,33 @@ router.post('/', authenticateToken, async (req, res) => {
 
       // imageDescriptions 是「图片URL → 描述」，目前只有文字配图会带
       const descOf = imageDescriptions || {}
+      const imageIds = []
 
       // 插入所有有效的图片URL
-      for (const imageUrl of validUrls) {
-        await pool.execute(
-          'INSERT INTO post_images (post_id, image_url, description) VALUES (?, ?, ?)',
-          [postId.toString(), imageUrl, descOf[imageUrl] || null]
-        );
+      for (const [index, imageUrl] of validUrls.entries()) {
+        const description = descOf[imageUrl] || null
+        const [imageResult] = await pool.execute(
+          `INSERT INTO post_images
+            (post_id, image_url, idx, description, description_status, description_model,
+             description_prompt_version, description_updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            postId.toString(),
+            imageUrl,
+            index,
+            description,
+            description ? 2 : 0,
+            description ? 'frontend' : null,
+            description ? 'text-card' : null,
+            description ? new Date() : null
+          ]
+        )
+        imageIds.push(imageResult.insertId)
       }
+
+      await enqueueImageDescriptions({ postId, imageIds }).catch(error => {
+        console.warn('图片描述入队失败:', error.message)
+      })
     }
 
     // 处理视频（视频类型）- 修改为单个视频
@@ -742,6 +763,11 @@ router.post('/', authenticateToken, async (req, res) => {
       } catch (error) {
         console.error('❌ 创建审核记录失败:', error);
       }
+    }
+
+    // 已发布笔记进入检索索引；待审/草稿等审核通过后再入队
+    if (status === 0) {
+      await markPostIndexDirty(postId)
     }
 
     res.json({
@@ -1117,9 +1143,14 @@ router.put('/:id', authenticateToken, async (req, res) => {
       // 图文笔记：删除原有图片并插入新的
       // 前端不一定回传描述（比如只改了个标题），先留一份原有的，没给就沿用，别把描述弄丢
       const [oldImageRows] = await pool.execute(
-        'SELECT image_url, description FROM post_images WHERE post_id = ?', [postId.toString()]);
-      const oldDesc = new Map(oldImageRows.map(row => [row.image_url, row.description]));
+        `SELECT id, image_url, description, description_status, description_model,
+                description_prompt_version, description_updated_at, description_meta
+         FROM post_images WHERE post_id = ?`,
+        [postId.toString()]
+      );
+      const oldImages = new Map(oldImageRows.map(row => [row.image_url, row]));
 
+      await clearImageDescriptionJobs(oldImageRows.map(row => row.id));
       await pool.execute('DELETE FROM post_images WHERE post_id = ?', [postId.toString()]);
 
       if (images && images.length > 0) {
@@ -1133,14 +1164,36 @@ router.put('/:id', authenticateToken, async (req, res) => {
         }
 
         const descOf = req.body.imageDescriptions || {}
+        const imageIds = []
 
         // 插入所有有效的图片URL
-        for (const imageUrl of validUrls) {
-          await pool.execute(
-            'INSERT INTO post_images (post_id, image_url, description) VALUES (?, ?, ?)',
-            [postId, imageUrl, descOf[imageUrl] || oldDesc.get(imageUrl) || null]
-          );
+        for (const [index, imageUrl] of validUrls.entries()) {
+          const old = oldImages.get(imageUrl)
+          const description = descOf[imageUrl] || (old && old.description) || null
+          const status = description ? 2 : 0
+          const [imageResult] = await pool.execute(
+            `INSERT INTO post_images
+              (post_id, image_url, idx, description, description_status, description_model,
+               description_prompt_version, description_updated_at, description_meta)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              postId,
+              imageUrl,
+              index,
+              description,
+              status,
+              descOf[imageUrl] ? 'frontend' : (old ? old.description_model : null),
+              descOf[imageUrl] ? 'text-card' : (old ? old.description_prompt_version : null),
+              description ? (old && old.description_updated_at ? old.description_updated_at : new Date()) : null,
+              descOf[imageUrl] ? null : (old ? old.description_meta : null)
+            ]
+          )
+          imageIds.push(imageResult.insertId)
         }
+
+        await enqueueImageDescriptions({ postId, imageIds }).catch(error => {
+          console.warn('图片描述入队失败:', error.message)
+        })
       }
     }
 
@@ -1269,6 +1322,11 @@ router.put('/:id', authenticateToken, async (req, res) => {
 
     console.log(`更新笔记成功 - 用户ID: ${userId}, 笔记ID: ${postId}`);
 
+    // 发布态内容变化才需要重建索引；从发布态撤回/待审也要让旧索引失效
+    if (status === 0 || (originalPostRows[0] && originalPostRows[0].status === 0)) {
+      await markPostIndexDirty(postId)
+    }
+
     res.json({
       code: RESPONSE_CODES.SUCCESS,
       message: '更新成功',
@@ -1315,6 +1373,8 @@ router.delete('/:id', authenticateToken, async (req, res) => {
     const [videoRows] = await pool.execute('SELECT video_url, cover_url FROM post_videos WHERE post_id = ?', [postId.toString()]);
 
     // 删除相关数据（由于外键约束，需要按顺序删除）
+    const [imageRows] = await pool.execute('SELECT id FROM post_images WHERE post_id = ?', [postId.toString()]);
+    await clearImageDescriptionJobs(imageRows.map(row => row.id));
     await pool.execute('DELETE FROM post_images WHERE post_id = ?', [postId.toString()]);
     await pool.execute('DELETE FROM post_videos WHERE post_id = ?', [postId.toString()]);
     await pool.execute('DELETE FROM post_tags WHERE post_id = ?', [postId.toString()]);
@@ -1336,6 +1396,7 @@ router.delete('/:id', authenticateToken, async (req, res) => {
 
     // 最后删除笔记
     await pool.execute('DELETE FROM posts WHERE id = ?', [postId.toString()]);
+    await markPostIndexDirty(postId, 1);
 
     console.log(`删除笔记成功 - 用户ID: ${userId}, 笔记ID: ${postId}`);
 

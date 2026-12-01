@@ -8,7 +8,8 @@
           'scale-out': isClosing && !pageMode && !isMobile,
           'slide-in': isAnimating && !pageMode && isMobile,
           'slide-out': isClosing && !pageMode && isMobile,
-          'page-mode': pageMode 
+          'page-mode': pageMode,
+          'is-readonly': readonly
         }"
         @animationend="handleAnimationEnd">
       <button v-if="!pageMode && !isMobile" class="close-btn" @click="closeModal" @mouseenter="showTooltip = true"
@@ -261,7 +262,9 @@
                           <DropdownItem v-if="isCurrentUserPost" @click="handlePinComment(comment)">
                             {{ comment.pinned ? '取消置顶' : '置顶' }}
                           </DropdownItem>
-                          <DropdownItem v-if="!isCurrentUserComment(comment)" @click="handleReport(2, comment.id)">
+                          <DropdownItem
+                            v-if="!isCurrentUserComment(comment) && !isViolationPlaceholder(comment.content)"
+                            @click="handleReport(2, comment.id)">
                             举报
                           </DropdownItem>
                         </template>
@@ -326,7 +329,9 @@
                                 <DropdownItem v-if="isCurrentUserComment(reply) || isCurrentUserPost" @click="handleDeleteReply(reply, comment.id)">
                                   删除
                                 </DropdownItem>
-                                <DropdownItem v-if="!isCurrentUserComment(reply)" @click="handleReport(2, reply.id)">
+                                <DropdownItem
+                                  v-if="!isCurrentUserComment(reply) && !isViolationPlaceholder(reply.content)"
+                                  @click="handleReport(2, reply.id)">
                                   举报
                                 </DropdownItem>
                               </template>
@@ -388,7 +393,7 @@
               </div>
             </div>
           </div>
-          <div class="footer-actions">
+          <div v-if="!readonly" class="footer-actions">
             <div class="input-container" :class="{ 'expanded': isInputFocused }">
               <div class="input-row">
                 <div class="input-wrapper">
@@ -558,6 +563,10 @@ const props = defineProps({
   highlightWords: {
     type: Array,
     default: () => []
+  },
+  readonly: {
+    type: Boolean,
+    default: false
   }
 })
 
@@ -1276,6 +1285,9 @@ const locateTargetComment = async () => {
     }
   }
 }
+
+// 拒绝评论时后端会把正文替换成这个占位词，这类评论不需要再提供举报入口
+const isViolationPlaceholder = (content) => String(content || '').trim() === '违规评论'
 
 const isCurrentUserComment = (comment) => {
   if (!userStore.isLoggedIn) {
@@ -4172,6 +4184,21 @@ function handleAvatarError(event) {
 }
 
 
+
+/* 审核预览：保留关闭、翻图和看图，关闭评论互动 */
+.detail-card.is-readonly .comment-actions,
+.detail-card.is-readonly .reply-actions,
+.detail-card.is-readonly .reply-meta-row,
+.detail-card.is-readonly .comment-more-btn,
+.detail-card.is-readonly .author-avatar,
+.detail-card.is-readonly .author-name,
+.detail-card.is-readonly .user-hover-card-trigger,
+.detail-card.is-readonly .comment-avatar,
+.detail-card.is-readonly .comment-username,
+.detail-card.is-readonly .reply-username,
+.detail-card.is-readonly .toggle-replies-btn {
+  pointer-events: none;
+}
 
 /* 底部操作栏样式 */
 .footer-actions {
