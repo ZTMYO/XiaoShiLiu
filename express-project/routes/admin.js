@@ -482,7 +482,7 @@ const postsCrudConfig = {
         }
       } else {
         // 图文笔记：获取图片信息
-        const [images] = await pool.execute('SELECT image_url FROM post_images WHERE post_id = ?', [String(postId)])
+        const [images] = await pool.execute('SELECT image_url FROM post_images WHERE post_id = ? ORDER BY id', [String(postId)])
         post.images = images.map(img => img.image_url)
       }
 
@@ -638,7 +638,7 @@ const postsCrudConfig = {
         const postIds = posts.map(p => p.id)
 
         // 批量获取图片
-        const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?)', [postIds])
+        const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?) ORDER BY post_id, id', [postIds])
         const imageMap = {}
         images.forEach(img => {
           if (!imageMap[img.post_id]) imageMap[img.post_id] = []
