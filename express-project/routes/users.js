@@ -153,7 +153,8 @@ router.get('/:id', async (req, res) => {
     const userIdParam = req.params.id;
     // 只通过小石榴号(user_id)进行查找
     const [rows] = await pool.execute(
-      `SELECT u.id, u.user_id, u.nickname, u.avatar, u.bio, u.location, u.email, u.gender, u.zodiac_sign, u.mbti, u.education, u.major, u.interests, u.follow_count, u.fans_count, u.like_count, u.created_at, u.verified, uv.title as verified_title
+      // 不返回 email：本接口对匿名用户开放，邮箱属个人信息，仅 /auth/me 对本人返回
+      `SELECT u.id, u.user_id, u.nickname, u.avatar, u.bio, u.location, u.gender, u.zodiac_sign, u.mbti, u.education, u.major, u.interests, u.follow_count, u.fans_count, u.like_count, u.created_at, u.verified, uv.title as verified_title
        FROM users u
        LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
        WHERE u.user_id = ?`,
