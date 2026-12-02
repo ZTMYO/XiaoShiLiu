@@ -57,6 +57,26 @@ export const userApi = {
     return request.get(`/users/${userId}/stats`)
   },
 
+  // 获取用户点赞的笔记
+  getUserLikes(userId, params = {}) {
+    return request.get(`/users/${userId}/likes`, { params })
+  },
+
+  // 获取认证申请状态
+  getVerificationStatus() {
+    return request.get('/users/verification/status')
+  },
+
+  // 提交认证申请
+  submitVerification(data) {
+    return request.post('/users/verification', data)
+  },
+
+  // 撤回认证申请
+  revokeVerification() {
+    return request.delete('/users/verification/revoke')
+  },
+
   // 修改密码
   changePassword(userId, data) {
     return request.put(`/users/${userId}/password`, data)
@@ -249,6 +269,16 @@ export const authApi = {
   // 获取邮件功能配置
   getEmailConfig() {
     return request.get('/auth/email-config')
+  },
+
+  // 检查小石榴号是否已被占用
+  checkUserId(userId) {
+    return request.get('/auth/check-user-id', { params: { user_id: userId } })
+  },
+
+  // 获取图形验证码
+  getCaptcha() {
+    return request.get('/auth/captcha')
   },
 
   // 绑定邮箱
@@ -487,6 +517,16 @@ export const adminApi = {
     return request.get(`/admin/users/${userId}`)
   },
 
+  // 封禁用户
+  banUser(userId, data) {
+    return request.post(`/admin/users/${userId}/ban`, data)
+  },
+
+  // 解封用户
+  unbanUser(userId) {
+    return request.post(`/admin/users/${userId}/unban`)
+  },
+
   // ========== 笔记管理 ==========
   // 获取笔记列表
   getPosts(params = {}) {
@@ -547,6 +587,11 @@ export const adminApi = {
   // 获取单个评论详情
   getCommentDetail(commentId) {
     return request.get(`/admin/comments/${commentId}`)
+  },
+
+  // 按 ID 查询评论行（列表接口带 id 过滤，返回含用户信息的联表数据）
+  getCommentRowById(commentId) {
+    return request.get('/admin/comments', { params: { id: commentId } })
   },
 
   // ========== 标签管理 ==========
@@ -809,5 +854,55 @@ export const adminApi = {
   // 处理举报工单
   processReport(reportId, data) {
     return request.put(`/admin/reports/${reportId}/process`, data)
+  },
+
+  // ========== 审核统计（用于侧边栏红点） ==========
+  // 笔记待审核数量
+  getPostsAuditStats() {
+    return request.get('/admin/posts-audit/stats')
+  },
+
+  // 评论待审核数量
+  getCommentsAuditStats() {
+    return request.get('/admin/comments-audit/stats')
+  },
+
+  // 认证待审核数量
+  getAuditStats() {
+    return request.get('/admin/audit/stats')
+  },
+
+  // ========== 笔记审核 ==========
+  approvePostAudit(postId) {
+    return request.put(`/admin/posts-audit/${postId}/approve`)
+  },
+
+  rejectPostAudit(postId) {
+    return request.put(`/admin/posts-audit/${postId}/reject`)
+  },
+
+  // ========== 评论审核 ==========
+  approveCommentAudit(commentId) {
+    return request.put(`/admin/comments-audit/${commentId}/approve`)
+  },
+
+  rejectCommentAudit(commentId) {
+    return request.put(`/admin/comments-audit/${commentId}/reject`)
+  },
+
+  // ========== 认证申请审核 ==========
+  // 通过认证申请
+  approveAudit(auditId) {
+    return request.put(`/admin/audit/${auditId}/approve`)
+  },
+
+  // 拒绝认证申请
+  rejectAudit(auditId) {
+    return request.put(`/admin/audit/${auditId}/reject`)
+  },
+
+  // 删除认证申请
+  deleteAudit(auditId) {
+    return request.delete(`/admin/audit/${auditId}`)
   }
 }

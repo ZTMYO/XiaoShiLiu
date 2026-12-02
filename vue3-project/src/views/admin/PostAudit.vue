@@ -40,7 +40,7 @@ import CrudTable from './components/CrudTable.vue'
 import DetailCard from '@/components/DetailCard.vue'
 import MessageToast from '@/components/MessageToast.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import { apiConfig } from '@/config/api'
+import { adminApi } from '@/api/index.js'
 
 // CrudTable 在移动端应用筛选后会抛出 close-filter，这里转发给 AdminLayout 收起筛选面板
 const emit = defineEmits(['closeFilter'])
@@ -68,12 +68,8 @@ const handleToastClose = () => {
 // 处理删除确认
 const handleConfirmDelete = async () => {
   try {
-    const response = await fetch(`${apiConfig.baseURL}/admin/posts/${selectedItem.value.id}`, {
-      method: 'DELETE',
-      headers: getAuthHeaders()
-    })
-    const result = await response.json()
-    if (result.code === 200) {
+    const result = await adminApi.deletePost(selectedItem.value.id)
+    if (result.success) {
       showMessage('删除成功')
       // 刷新页面数据
       location.reload()
@@ -87,20 +83,6 @@ const handleConfirmDelete = async () => {
     showDeleteModal.value = false
     selectedItem.value = null
   }
-}
-
-// 获取认证头
-const getAuthHeaders = () => {
-  const headers = {
-    'Content-Type': 'application/json'
-  }
-
-  const token = localStorage.getItem('admin_token')
-  if (token) {
-    headers.Authorization = `Bearer ${token}`
-  }
-
-  return headers
 }
 
 const hasDiagnosis = (item) => {
@@ -170,12 +152,8 @@ const handleCustomAction = async ({ action, item }) => {
   try {
     if (action === 'approve') {
       // 审核通过
-      const response = await fetch(`${apiConfig.baseURL}/admin/posts-audit/${item.id}/approve`, {
-        method: 'PUT',
-        headers: getAuthHeaders()
-      })
-      const result = await response.json()
-      if (result.code === 200) {
+      const result = await adminApi.approvePostAudit(item.id)
+      if (result.success) {
         showMessage('审核通过成功')
         // 刷新页面数据
         location.reload()
@@ -184,12 +162,8 @@ const handleCustomAction = async ({ action, item }) => {
       }
     } else if (action === 'reject') {
       // 拒绝发布
-      const response = await fetch(`${apiConfig.baseURL}/admin/posts-audit/${item.id}/reject`, {
-        method: 'PUT',
-        headers: getAuthHeaders()
-      })
-      const result = await response.json()
-      if (result.code === 200) {
+      const result = await adminApi.rejectPostAudit(item.id)
+      if (result.success) {
         showMessage('拒绝发布成功')
         // 刷新页面数据
         location.reload()
@@ -215,11 +189,8 @@ const openPreview = async (item, event) => {
       y: event?.clientY || 0
     }
 
-    const response = await fetch(`${apiConfig.baseURL}/admin/posts/${item.id}`, {
-      headers: getAuthHeaders()
-    })
-    const result = await response.json()
-    if (result.code === 200) {
+    const result = await adminApi.getPostDetail(item.id)
+    if (result.success) {
       previewItem.value = result.data
       showPreview.value = true
     } else {
