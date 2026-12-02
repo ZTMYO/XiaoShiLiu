@@ -78,7 +78,7 @@ express-project/
 | `auth.js` | `/api/auth` | Login, registration, token validation |
 | `users.js` | `/api/users` | User profile, profile stats, follows and followers, verification request, password change |
 | `posts.js` | `/api/posts` | Post publishing, editing, deletion, querying |
-| `comments.js` | `/api/comments` | Comment publishing, deletion, querying |
+| `comments.js` | `/api/comments` | Comment publishing, deletion, pinning, reply querying |
 | `likes.js` | `/api/likes` | Liking posts and comments |
 | `tags.js` | `/api/tags` | Tag query and management |
 | `search.js` | `/api/search` | Post, user, and tag search |

@@ -1687,17 +1687,13 @@ Authorization: Bearer <access_token>
 - @用戶連結包含 `href`、`data-user-id`、`class` 等屬性用於前端處理
 
 ### 2. 創建評論
-**接口地址**: `POST /api/posts/:id/comments`
+**接口地址**: `POST /api/comments`
 **需要認證**: 是
-
-**路徑參數**:
-| 參數 | 類型 | 必填 | 說明 |
-|------|------|------|------|
-| id | int | 是 | 記錄ID |
 
 **請求參數**:
 | 參數 | 類型 | 必填 | 說明 |
 |------|------|------|------|
+| post_id | int | 是 | 筆記ID |
 | content | string | 是 | 評論內容（支持@功能的HTML格式） |
 | parent_id | int | 否 | 父評論ID（回覆評論時使用） |
 
@@ -1711,6 +1707,7 @@ Authorization: Bearer <access_token>
 
 ```json
 {
+  "post_id": 1,
   "content": "這是一條普通評論",
   "parent_id": null
 }
@@ -1719,6 +1716,7 @@ Authorization: Bearer <access_token>
 **包含@用戶的請求示例**:
 ```json
 {
+  "post_id": 1,
   "content": "<p><a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用戶1</a>&nbsp;你的作品真的很棒！</p>",
   "parent_id": null
 }

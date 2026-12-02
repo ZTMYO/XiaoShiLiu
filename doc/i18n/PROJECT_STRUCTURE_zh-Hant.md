@@ -78,7 +78,7 @@ express-project/
 | `auth.js` | `/api/auth` | 登入、註冊、權杖校驗 |
 | `users.js` | `/api/users` | 使用者資訊、資料統計、關注與粉絲、認證申請、修改密碼 |
 | `posts.js` | `/api/posts` | 筆記發佈、編輯、刪除、查詢 |
-| `comments.js` | `/api/comments` | 評論發佈、刪除、查詢 |
+| `comments.js` | `/api/comments` | 評論發佈、刪除、置頂、回覆查詢 |
 | `likes.js` | `/api/likes` | 筆記與評論按讚 |
 | `tags.js` | `/api/tags` | 標籤查詢與管理 |
 | `search.js` | `/api/search` | 筆記、使用者、標籤搜尋 |

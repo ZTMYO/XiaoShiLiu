@@ -79,7 +79,7 @@ express-project/
 | `auth.js` | `/api/auth` | 登录、注册、令牌校验 |
 | `users.js` | `/api/users` | 用户信息、资料统计、关注与粉丝、认证申请、修改密码 |
 | `posts.js` | `/api/posts` | 笔记发布、编辑、删除、查询 |
-| `comments.js` | `/api/comments` | 评论发布、删除、查询 |
+| `comments.js` | `/api/comments` | 评论发布、删除、置顶、回复查询 |
 | `likes.js` | `/api/likes` | 笔记与评论点赞 |
 | `tags.js` | `/api/tags` | 标签查询与管理 |
 | `search.js` | `/api/search` | 笔记、用户、标签搜索 |

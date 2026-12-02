@@ -2023,17 +2023,13 @@ Content-Type: application/json
 - @用户链接包含 `href`、`data-user-id`、`class` 等属性用于前端处理
 
 ### 2. 创建评论
-**接口地址**: `POST /api/posts/:id/comments`
+**接口地址**: `POST /api/comments`
 **需要认证**: 是
-
-**路径参数**:
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| id | int | 是 | 笔记ID |
 
 **请求参数**:
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
+| post_id | int | 是 | 笔记ID |
 | content | string | 是 | 评论内容（支持@功能的HTML格式） |
 | parent_id | int | 否 | 父评论ID（回复评论时使用） |
 
@@ -2046,6 +2042,7 @@ Content-Type: application/json
 **请求示例**:
 ```json
 {
+  "post_id": 1,
   "content": "这是一条普通评论",
   "parent_id": null
 }
@@ -2054,6 +2051,7 @@ Content-Type: application/json
 **包含@用户的请求示例**:
 ```json
 {
+  "post_id": 1,
   "content": "<p><a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用户1</a>&nbsp;你的作品真的很棒！</p>",
   "parent_id": null
 }

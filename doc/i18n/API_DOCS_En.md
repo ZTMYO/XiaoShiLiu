@@ -1689,17 +1689,13 @@ General parameters for interfaces that support pagination:
 - @user links contain `href`, `data-user-id`, `class` attributes for frontend processing
 
 ### 2. Create Comment
-**API Endpoint**: `POST /api/posts/:id/comments`
+**API Endpoint**: `POST /api/comments`
 **Authentication Required**: Yes
-
-**Path Parameters**:
-| Parameter | Type | Required | Description |
-|------|------|------|------|
-| id | int | Yes | Record ID |
 
 **Request Parameters**:
 | Parameter | Type | Required | Description |
 |------|------|------|------|
+| post_id | int | Yes | Post ID |
 | content | string | Yes | Comment content (supports HTML format with @functionality) |
 | parent_id | int | No | Parent comment ID (used when replying to a comment) |
 
@@ -1712,6 +1708,7 @@ General parameters for interfaces that support pagination:
 **Request Example**:
 ```json
 {
+  "post_id": 1,
   "content": "This is a normal comment",
   "parent_id": null
 }
@@ -1720,6 +1717,7 @@ General parameters for interfaces that support pagination:
 **Request Example with @User Mention**:
 ```json
 {
+  "post_id": 1,
   "content": "<p><a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@User 1</a>&nbsp;Your work is really great!</p>",
   "parent_id": null
 }
