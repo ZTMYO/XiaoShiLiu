@@ -89,9 +89,6 @@ const parsedContent = computed(() => {
   htmlContent = htmlContent.replace(/<\/div><div>/gi, '\n')
   htmlContent = htmlContent.replace(/<div>/gi, '')
   htmlContent = htmlContent.replace(/<\/div>/gi, '')
-  htmlContent = htmlContent.replace(/<\/p><p>/gi, '\n')
-  htmlContent = htmlContent.replace(/<p>/gi, '')
-  htmlContent = htmlContent.replace(/<\/p>/gi, '')
   
   // 恢复mention链接
   mentionLinks.forEach((link, index) => {

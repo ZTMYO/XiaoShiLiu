@@ -1657,7 +1657,7 @@ Authorization: Bearer <access_token>
       },
       {
         "id": 2,
-        "content": "<p><a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用戶1</a>&nbsp;你的作品真的很棒！</p>",
+        "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用戶1</a> 你的作品真的很棒！",
         "user_id": 2,
         "nickname": "用戶2",
         "user_avatar": "https://img.example.com/avatar2.jpg",
@@ -1717,7 +1717,7 @@ Authorization: Bearer <access_token>
 ```json
 {
   "post_id": 1,
-  "content": "<p><a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用戶1</a>&nbsp;你的作品真的很棒！</p>",
+  "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用戶1</a> 你的作品真的很棒！",
   "parent_id": null
 }
 ```
@@ -1729,7 +1729,7 @@ Authorization: Bearer <access_token>
   "message": "評論創建成功",
   "data": {
     "id": 1,
-    "content": "<p><a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用戶1</a>&nbsp;你的作品真的很棒！</p>",
+    "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用戶1</a> 你的作品真的很棒！",
     "user_id": 1,
     "parent_id": null,
     "created_at": "2025-08-30T00:00:00.000Z"

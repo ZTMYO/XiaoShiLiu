@@ -1993,7 +1993,7 @@ Content-Type: application/json
       },
       {
         "id": 2,
-        "content": "<p><a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用户1</a>&nbsp;你的作品真的很棒！</p>",
+        "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用户1</a> 你的作品真的很棒！",
         "user_id": 2,
         "nickname": "用户2",
         "user_avatar": "https://img.example.com/avatar2.jpg",
@@ -2052,7 +2052,7 @@ Content-Type: application/json
 ```json
 {
   "post_id": 1,
-  "content": "<p><a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用户1</a>&nbsp;你的作品真的很棒！</p>",
+  "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用户1</a> 你的作品真的很棒！",
   "parent_id": null
 }
 ```
@@ -2064,7 +2064,7 @@ Content-Type: application/json
   "message": "评论创建成功",
   "data": {
     "id": 1,
-    "content": "<p><a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用户1</a>&nbsp;你的作品真的很棒！</p>",
+    "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用户1</a> 你的作品真的很棒！",
     "user_id": 1,
     "parent_id": null,
     "created_at": "2025-08-30T00:00:00.000Z"
