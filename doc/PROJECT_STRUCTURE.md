@@ -64,7 +64,9 @@ express-project/
 ├── routes/                  # 路由定义
 ├── scripts/                 # 初始化、测试数据、违规词检测等脚本
 ├── utils/                   # 工具函数（JWT、上传、通知、搜索联想索引、定时任务等）
-├── app.js                   # 应用入口
+├── tests/                   # 接口测试（node --test，直接测试 app.js）
+├── app.js                   # Express 应用声明（中间件、路由）
+├── server.js                # 启动入口（端口监听、后台服务）
 ├── .env.example             # 环境变量模板
 ├── Dockerfile               # 镜像构建
 └── package.json             # 依赖与脚本
@@ -161,7 +163,7 @@ express-project/
      请求拦截器注入 Authorization: Bearer <token>（后台页面用 admin_token）
 Vite 开发服务器 / Nginx（线上：静态托管 + /api 反向代理到后端 3001 端口）
   ↓
-Express（app.js）
+Express（app.js，由 server.js 监听端口）
   ├── cors
   ├── express.json / urlencoded（请求体上限 50MB）
   ├── 限流：/api 每 15 分钟 500 次，/api/auth 每 5 分钟 20 次，/api/upload 每 15 分钟 60 次，/api/search/suggest 每分钟 120 次
