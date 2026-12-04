@@ -1653,6 +1653,7 @@ Authorization: Bearer <access_token>
         "parent_id": null,
         "created_at": "2025-08-30T00:00:00.000Z",
         "reply_count": 2,
+        "images": [],
         "liked": false
       },
       {
@@ -1668,6 +1669,7 @@ Authorization: Bearer <access_token>
         "parent_id": null,
         "created_at": "2025-08-30T01:00:00.000Z",
         "reply_count": 0,
+        "images": ["https://img.example.com/comment2.jpg"],
         "liked": false
       }
     ],
@@ -1683,7 +1685,8 @@ Authorization: Bearer <access_token>
 
 **說明**:
 - `content` 欄位可能包含HTML格式的@用戶標籤
-- 前端需要正確渲染HTML內容以顯示@用戶連結
+- `images` 欄位為評論圖片 URL 陣列（來自 `comment_images` 表），無圖片時為空陣列
+- 前端需要正確渲染HTML內容以顯示@用戶連結，並獨立渲染 `images` 圖片網格
 - @用戶連結包含 `href`、`data-user-id`、`class` 等屬性用於前端處理
 
 ### 2. 創建評論
@@ -1694,8 +1697,9 @@ Authorization: Bearer <access_token>
 | 參數 | 類型 | 必填 | 說明 |
 |------|------|------|------|
 | post_id | int | 是 | 筆記ID |
-| content | string | 是 | 評論內容（支持@功能的HTML格式） |
+| content | string | 否 | 評論內容（支持@功能的HTML格式），與 images 至少一項非空 |
 | parent_id | int | 否 | 父評論ID（回覆評論時使用） |
+| images | string[] | 否 | 評論圖片 URL 陣列（與筆記一致，僅收非空字串，不做協議/數量校驗） |
 
 **@功能說明**:
 - 評論內容支持@用戶功能
@@ -1709,7 +1713,8 @@ Authorization: Bearer <access_token>
 {
   "post_id": 1,
   "content": "這是一條普通評論",
-  "parent_id": null
+  "parent_id": null,
+  "images": ["https://img.example.com/comment1.jpg"]
 }
 ```
 
@@ -1718,7 +1723,8 @@ Authorization: Bearer <access_token>
 {
   "post_id": 1,
   "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用戶1</a> 你的作品真的很棒！",
-  "parent_id": null
+  "parent_id": null,
+  "images": ["https://img.example.com/comment1.jpg"]
 }
 ```
 
@@ -1732,10 +1738,15 @@ Authorization: Bearer <access_token>
     "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用戶1</a> 你的作品真的很棒！",
     "user_id": 1,
     "parent_id": null,
+    "images": ["https://img.example.com/comment1.jpg"],
     "created_at": "2025-08-30T00:00:00.000Z"
   }
 }
 ```
+
+**說明**:
+- 響應中的 `images` 為過濾後實際寫入 `comment_images` 表的圖片 URL 陣列，與請求傳入的一致；沒有圖片時為空陣列
+- 純圖片評論（`content` 為空字串）時 `images` 非空，`content` 返回空字串
 
 **@功能處理說明**:
 - 當評論包含@用戶標籤時，系統會自動：
@@ -1765,7 +1776,7 @@ Authorization: Bearer <access_token>
   "code": 200,
   "message": "success",
   "data": {
-    "replies": [
+    "comments": [
       {
         "id": 2,
         "content": "這是一條回覆",
@@ -1775,6 +1786,7 @@ Authorization: Bearer <access_token>
         "verified": 0,
         "parent_id": 1,
         "created_at": "2025-08-30T01:00:00.000Z",
+        "images": ["https://img.example.com/reply1.jpg"],
         "liked": false
       }
     ],
@@ -1787,6 +1799,10 @@ Authorization: Bearer <access_token>
   }
 }
 ```
+
+**說明**:
+- 列表欄位名為 `comments`，與 `GET /api/posts/:id/comments` 保持一致
+- `images` 為回覆圖片 URL 陣列（來自 `comment_images` 表），無圖片時為空陣列
 
 ### 4. 刪除評論
 **接口地址**: `DELETE /api/comments/:id`
@@ -2989,6 +3005,7 @@ Authorization: Bearer <access_token>
 | post_title | string | 所屬筆記標題 |
 | parent_id | int | 父評論ID，可為空 |
 | created_at | datetime | 評論時間 |
+| images | string[] | 評論圖片 URL 陣列（來自 `comment_images` 表），無圖片時為空陣列 |
 | diagnosis | object | 違規診斷結果，僅命中時存在：`content` 為命中的違規詞，`words` 為命中的全部違規詞數組（用於預覽高亮） |
 
 #### 7.8 獲取評論審核統計

@@ -39,6 +39,11 @@ const props = defineProps({
   highlightWords: {
     type: Array,
     default: () => []
+  },
+  // 评论/内容图片 URL 数组（来自 comment_images 等独立数据表）
+  images: {
+    type: Array,
+    default: () => []
   }
 })
 
@@ -49,24 +54,15 @@ const actualContent = computed(() => {
   return props.content || props.text || ''
 })
 
-// 解析content内容，提取文字和图片
+// 解析content内容，只取文字；图片由独立的 images 字段提供
 const parsedContent = computed(() => {
-  if (!actualContent.value) return { text: '', images: [] }
+  if (!actualContent.value) return ''
 
   // 数据库内容仍是不可信输入；先过滤，再用惰性文档解析，避免解析阶段触发事件。
   const tempDiv = new DOMParser().parseFromString(sanitizeContent(actualContent.value), 'text/html').body
 
-  // 行内表情：把 [st:包/序号] 标记换成雪碧图裁切的小图
+  // 行内表情：把 [st:包/序号] 标记换成雪碧图裁切的小图（属于正文，不进图片网格）
   hydrateStickers(tempDiv)
-
-  // 提取图片：行内表情是正文的一部分，不进图片网格
-  const imgElements = Array.from(tempDiv.querySelectorAll('img')).filter(
-    (img) => !img.classList.contains('inline-sticker')
-  )
-  const images = imgElements.map((img) => img.src)
-
-  // 移除图片元素，获取文本（保留mention链接的HTML格式）
-  imgElements.forEach((img) => img.remove())
 
   // 保留mention链接的HTML格式，只处理其他标签
   let htmlContent = tempDiv.innerHTML
@@ -95,11 +91,12 @@ const parsedContent = computed(() => {
     htmlContent = htmlContent.replace(`__MENTION_LINK_${index}__`, link)
   })
 
-  return { text: htmlContent.trim(), images }
+  return htmlContent.trim()
 })
 
-const text = computed(() => parsedContent.value.text)
-const images = computed(() => parsedContent.value.images)
+const text = computed(() => parsedContent.value)
+// 图片只来自独立字段（comment_images 等），不再兼容 content 内嵌的旧图片
+const images = computed(() => props.images)
 
 const escapeRegExp = (word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 

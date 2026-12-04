@@ -2,7 +2,7 @@
 
 ## Overview
 
-Database name `xiaoshiliu`, 19 tables in total, covering users, content, social interactions, and audit management. Table order and numbering match [`init-database.sql`](../../express-project/scripts/init-database.sql); change the SQL first, then sync this document.
+Database name `xiaoshiliu`, 20 tables in total, covering users, content, social interactions, and audit management. Table order and numbering match [`init-database.sql`](../../express-project/scripts/init-database.sql); change the SQL first, then sync this document.
 
 - Character set: `utf8mb4`
 - Collation: `utf8mb4_unicode_ci`
@@ -324,3 +324,17 @@ Database name `xiaoshiliu`, 19 tables in total, covering users, content, social 
 **Foreign keys:** `reporter_id` → `users(id)` ON DELETE CASCADE
 
 **Note:** A user can only report the same content once (deduplicated by content_hash). When a report is confirmed as a violation, the target is moved into the audit queue: posts set to `posts.status=2`, comments set to `comments.status=0`, and a record with `type=3/4`, `source=2` is written to the audit table.
+
+## 20. Comment Images Table (comment_images)
+
+| Field | Type | Description |
+|-------|------|-------------|
+| id | BIGINT | Primary key, auto-increment |
+| comment_id | BIGINT | Comment ID, foreign key to comments |
+| image_url | VARCHAR(500) | Image URL |
+
+**Indexes:** `PRIMARY KEY(id)`, `KEY idx_comment_id(comment_id)`
+
+**Foreign keys:** `comment_id` → `comments(id)` ON DELETE CASCADE
+
+**Note:** Relational storage for comment images, mirroring `post_images`. When a comment is created, image URLs are passed via the `images` field and written to this table; comment list/detail queries batch-assemble an `images` array by `comment_id`. Deleting a comment cascades to clean up its images automatically.

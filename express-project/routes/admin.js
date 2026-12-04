@@ -1054,6 +1054,23 @@ const commentsCrudConfig = {
         if (hits.length > 0) comment.diagnosis = { content: hits[0], words: hits }
       })
 
+      // 批量加载评论图片，供管理后台图片列预览
+      if (comments.length > 0) {
+        const commentIds = comments.map(c => c.id)
+        const [imgRows] = await pool.query(
+          'SELECT comment_id, image_url FROM comment_images WHERE comment_id IN (?) ORDER BY comment_id, id',
+          [commentIds]
+        )
+        const imageMap = {}
+        imgRows.forEach(img => {
+          if (!imageMap[img.comment_id]) imageMap[img.comment_id] = []
+          imageMap[img.comment_id].push(img.image_url)
+        })
+        comments.forEach(comment => {
+          comment.images = imageMap[comment.id] || []
+        })
+      }
+
       return {
         data: comments,
         pagination: {

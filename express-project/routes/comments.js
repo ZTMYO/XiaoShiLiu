@@ -42,17 +42,22 @@ router.post('/', authenticateToken, async (req, res) => {
     const { post_id, content, parent_id } = req.body;
     const userId = req.user.id;
 
-    // 验证必填字段
-    if (!post_id || !content) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '笔记ID和评论内容不能为空' });
+    // 评论图片：与笔记一致，只取非空字符串 URL（无白名单、数量与长度限制）
+    const images = Array.isArray(req.body.images)
+      ? req.body.images.filter(url => url && typeof url === 'string')
+      : [];
+
+    // 验证必填字段：笔记ID必填，内容与图片至少一项非空
+    if (!post_id) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '笔记ID不能为空' });
     }
 
-    // 对内容进行安全过滤，防止XSS攻击
-    const sanitizedContent = sanitizeContent(content);
-    
-    // 再次验证过滤后的内容不为空
-    if (!sanitizedContent.trim()) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '评论内容不能为空' });
+    // 对内容进行安全过滤，防止XSS攻击（纯图片评论时内容可能为空或未传）
+    const sanitizedContent = sanitizeContent(content || '');
+
+    // 以将要入库的内容为准：过滤后仍为空且没有图片时拒绝
+    if (!sanitizedContent && images.length === 0) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '评论内容或图片不能为空' });
     }
 
     // 验证笔记是否存在
@@ -81,6 +86,16 @@ router.post('/', authenticateToken, async (req, res) => {
     );
 
     const commentId = result.insertId;
+
+    // 写入评论图片（评论待审核时同样入库，审核通过后随评论一并展示）
+    if (images.length > 0) {
+      for (const imageUrl of images) {
+        await pool.execute(
+          'INSERT INTO comment_images (comment_id, image_url) VALUES (?, ?)',
+          [commentId.toString(), imageUrl]
+        );
+      }
+    }
 
     if (commentStatus === 1) {
       // 更新笔记评论数
@@ -162,6 +177,7 @@ router.post('/', authenticateToken, async (req, res) => {
     const commentData = commentRows[0];
     commentData.liked = false; // 新创建的评论默认未点赞
     commentData.reply_count = 0; // 新创建的评论默认无回复
+    commentData.images = images; // 评论图片 URL 数组
 
     console.log('创建评论成功 - 用户ID: %s, 评论ID: %s, 状态: %s', userId, commentId, commentStatus);
 
@@ -214,6 +230,23 @@ router.get('/:id/replies', optionalAuth, async (req, res) => {
       for (let comment of rows) {
         comment.liked = false;
       }
+    }
+
+    // 批量获取评论图片，按 comment_id 组装
+    const imageMap = {};
+    if (rows.length > 0) {
+      const replyIds = rows.map(c => c.id);
+      const [imgRows] = await pool.query(
+        'SELECT comment_id, image_url FROM comment_images WHERE comment_id IN (?) ORDER BY comment_id, id',
+        [replyIds]
+      );
+      imgRows.forEach(img => {
+        if (!imageMap[img.comment_id]) imageMap[img.comment_id] = [];
+        imageMap[img.comment_id].push(img.image_url);
+      });
+    }
+    for (const comment of rows) {
+      comment.images = imageMap[comment.id] || [];
     }
 
     // 获取总数

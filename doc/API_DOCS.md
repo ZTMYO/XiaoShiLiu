@@ -1989,6 +1989,7 @@ Content-Type: application/json
         "parent_id": null,
         "created_at": "2025-08-30T00:00:00.000Z",
         "reply_count": 2,
+        "images": [],
         "liked": false
       },
       {
@@ -2004,6 +2005,7 @@ Content-Type: application/json
         "parent_id": null,
         "created_at": "2025-08-30T01:00:00.000Z",
         "reply_count": 0,
+        "images": ["https://img.example.com/comment2.jpg"],
         "liked": false
       }
     ],
@@ -2019,7 +2021,8 @@ Content-Type: application/json
 
 **说明**:
 - `content` 字段可能包含HTML格式的@用户标签
-- 前端需要正确渲染HTML内容以显示@用户链接
+- `images` 字段为评论图片 URL 数组（来自 `comment_images` 表），无图片时为空数组
+- 前端需要正确渲染HTML内容以显示@用户链接，并独立渲染 `images` 图片网格
 - @用户链接包含 `href`、`data-user-id`、`class` 等属性用于前端处理
 
 ### 2. 创建评论
@@ -2030,8 +2033,9 @@ Content-Type: application/json
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | post_id | int | 是 | 笔记ID |
-| content | string | 是 | 评论内容（支持@功能的HTML格式） |
+| content | string | 否 | 评论内容（支持@功能的HTML格式），与 images 至少一项非空 |
 | parent_id | int | 否 | 父评论ID（回复评论时使用） |
+| images | string[] | 否 | 评论图片 URL 数组（与笔记一致，仅收非空字符串，不做协议/数量校验） |
 
 **@功能说明**:
 - 评论内容支持@用户功能
@@ -2044,7 +2048,8 @@ Content-Type: application/json
 {
   "post_id": 1,
   "content": "这是一条普通评论",
-  "parent_id": null
+  "parent_id": null,
+  "images": ["https://img.example.com/comment1.jpg"]
 }
 ```
 
@@ -2053,7 +2058,8 @@ Content-Type: application/json
 {
   "post_id": 1,
   "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用户1</a> 你的作品真的很棒！",
-  "parent_id": null
+  "parent_id": null,
+  "images": ["https://img.example.com/comment1.jpg"]
 }
 ```
 
@@ -2067,10 +2073,15 @@ Content-Type: application/json
     "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用户1</a> 你的作品真的很棒！",
     "user_id": 1,
     "parent_id": null,
+    "images": ["https://img.example.com/comment1.jpg"],
     "created_at": "2025-08-30T00:00:00.000Z"
   }
 }
 ```
+
+**说明**:
+- 响应中的 `images` 为过滤后实际写入 `comment_images` 表的图片 URL 数组，与请求传入的一致；没有图片时为空数组
+- 纯图片评论（`content` 为空字符串）时 `images` 非空，`content` 返回空字符串
 
 **@功能处理说明**:
 - 当评论包含@用户标签时，系统会自动：
@@ -2100,7 +2111,7 @@ Content-Type: application/json
   "code": 200,
   "message": "success",
   "data": {
-    "replies": [
+    "comments": [
       {
         "id": 2,
         "content": "这是一条回复",
@@ -2110,6 +2121,7 @@ Content-Type: application/json
         "verified": 0,
         "parent_id": 1,
         "created_at": "2025-08-30T01:00:00.000Z",
+        "images": ["https://img.example.com/reply1.jpg"],
         "liked": false
       }
     ],
@@ -2122,6 +2134,10 @@ Content-Type: application/json
   }
 }
 ```
+
+**说明**:
+- 列表字段名为 `comments`，与 `GET /api/posts/:id/comments` 保持一致
+- `images` 为回复图片 URL 数组（来自 `comment_images` 表），无图片时为空数组
 
 ### 4. 删除评论
 **接口地址**: `DELETE /api/comments/:id`
@@ -3326,6 +3342,7 @@ Content-Type: application/json
 | post_title | string | 所属笔记标题 |
 | parent_id | int | 父评论ID，可为空 |
 | created_at | datetime | 评论时间 |
+| images | string[] | 评论图片 URL 数组（来自 `comment_images` 表），无图片时为空数组 |
 | diagnosis | object | 违规诊断结果，仅命中时存在：`content` 为命中的违规词，`words` 为命中的全部违规词数组（用于预览高亮） |
 
 #### 7.8 获取评论审核统计

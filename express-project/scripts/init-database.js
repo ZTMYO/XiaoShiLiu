@@ -72,6 +72,9 @@ class DatabaseInitializer {
       // 创建评论表
       await this.createCommentsTable(connection);
 
+      // 创建评论图片表
+      await this.createCommentImagesTable(connection);
+
       // 创建通知表
       await this.createNotificationsTable(connection);
 
@@ -355,6 +358,21 @@ class DatabaseInitializer {
     `;
     await connection.execute(sql);
     console.log('✓ comments 表创建成功');
+  }
+
+  async createCommentImagesTable(connection) {
+    const sql = `
+      CREATE TABLE IF NOT EXISTS \`comment_images\` (
+        \`id\` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '图片ID',
+        \`comment_id\` bigint(20) NOT NULL COMMENT '评论ID',
+        \`image_url\` varchar(500) NOT NULL COMMENT '图片URL',
+        PRIMARY KEY (\`id\`),
+        KEY \`idx_comment_id\` (\`comment_id\`),
+        CONSTRAINT \`comment_images_ibfk_1\` FOREIGN KEY (\`comment_id\`) REFERENCES \`comments\` (\`id\`) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='评论图片表';
+    `;
+    await connection.execute(sql);
+    console.log('✓ comment_images 表创建成功');
   }
 
   async createNotificationsTable(connection) {

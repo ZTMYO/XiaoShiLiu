@@ -919,10 +919,22 @@ router.get('/:id/comments', optionalAuth, async (req, res) => {
         replyCountMap[r.parent_id] = r.count;
       });
 
+      // 批量获取评论图片，按 comment_id 组装
+      const [commentImgs] = await pool.query(
+        'SELECT comment_id, image_url FROM comment_images WHERE comment_id IN (?) ORDER BY comment_id, id',
+        [commentIds]
+      );
+      const commentImageMap = {};
+      commentImgs.forEach(img => {
+        if (!commentImageMap[img.comment_id]) commentImageMap[img.comment_id] = [];
+        commentImageMap[img.comment_id].push(img.image_url);
+      });
+
       // 组装数据
       for (let comment of rows) {
         comment.liked = likedCommentIds.has(comment.id.toString());
         comment.reply_count = replyCountMap[comment.id] || 0;
+        comment.images = commentImageMap[comment.id] || [];
       }
     }
 

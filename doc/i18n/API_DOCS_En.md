@@ -1655,6 +1655,7 @@ General parameters for interfaces that support pagination:
         "parent_id": null,
         "created_at": "2025-08-30T00:00:00.000Z",
         "reply_count": 2,
+        "images": [],
         "liked": false
       },
       {
@@ -1670,6 +1671,7 @@ General parameters for interfaces that support pagination:
         "parent_id": null,
         "created_at": "2025-08-30T01:00:00.000Z",
         "reply_count": 0,
+        "images": ["https://img.example.com/comment2.jpg"],
         "liked": false
       }
     ],
@@ -1685,7 +1687,8 @@ General parameters for interfaces that support pagination:
 
 **Description**:
 - The `content` field may contain HTML-formatted @user mentions
-- The frontend needs to correctly render HTML content to display @user links
+- The `images` field is an array of comment image URLs (from the `comment_images` table); empty array when there are no images
+- The frontend needs to correctly render HTML content to display @user links, and render the `images` grid separately
 - @user links contain `href`, `data-user-id`, `class` attributes for frontend processing
 
 ### 2. Create Comment
@@ -1696,8 +1699,9 @@ General parameters for interfaces that support pagination:
 | Parameter | Type | Required | Description |
 |------|------|------|------|
 | post_id | int | Yes | Post ID |
-| content | string | Yes | Comment content (supports HTML format with @functionality) |
+| content | string | No | Comment content (supports HTML format with @functionality); either `content` or `images` must be non-empty |
 | parent_id | int | No | Parent comment ID (used when replying to a comment) |
+| images | string[] | No | Array of comment image URLs (consistent with notes: only non-empty strings are kept, no protocol/count validation) |
 
 **@Functionality Description**:
 - Comment content supports @user functionality
@@ -1710,7 +1714,8 @@ General parameters for interfaces that support pagination:
 {
   "post_id": 1,
   "content": "This is a normal comment",
-  "parent_id": null
+  "parent_id": null,
+  "images": ["https://img.example.com/comment1.jpg"]
 }
 ```
 
@@ -1719,7 +1724,8 @@ General parameters for interfaces that support pagination:
 {
   "post_id": 1,
   "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@User 1</a> Your work is really great!",
-  "parent_id": null
+  "parent_id": null,
+  "images": ["https://img.example.com/comment1.jpg"]
 }
 ```
 
@@ -1733,10 +1739,15 @@ General parameters for interfaces that support pagination:
     "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@User 1</a> Your work is really great!",
     "user_id": 1,
     "parent_id": null,
+    "images": ["https://img.example.com/comment1.jpg"],
     "created_at": "2025-08-30T00:00:00.000Z"
   }
 }
 ```
+
+**Description**:
+- `images` in the response is the filtered array actually written to the `comment_images` table, identical to what the request passed; empty array when there are no images
+- For image-only comments (`content` is an empty string), `images` is non-empty and `content` is returned as an empty string
 
 **@Functionality Processing Description**:
 - When a comment contains @user tags, the system automatically:
@@ -1766,7 +1777,7 @@ General parameters for interfaces that support pagination:
   "code": 200,
   "message": "success",
   "data": {
-    "replies": [
+    "comments": [
       {
         "id": 2,
         "content": "This is a reply",
@@ -1776,6 +1787,7 @@ General parameters for interfaces that support pagination:
         "verified": 0,
         "parent_id": 1,
         "created_at": "2025-08-30T01:00:00.000Z",
+        "images": ["https://img.example.com/reply1.jpg"],
         "liked": false
       }
     ],
@@ -1788,6 +1800,10 @@ General parameters for interfaces that support pagination:
   }
 }
 ```
+
+**Description**:
+- The list field name is `comments`, consistent with `GET /api/posts/:id/comments`
+- `images` is an array of reply image URLs (from the `comment_images` table); empty array when there are no images
 
 ### 4. Delete Comment
 **API Endpoint**: `DELETE /api/comments/:id`
@@ -2990,6 +3006,7 @@ Administrator interfaces use JWT authentication:
 | post_title | string | Post title |
 | parent_id | int | Parent comment ID, nullable |
 | created_at | datetime | Comment time |
+| images | string[] | Array of comment image URLs (from the `comment_images` table); empty array when there are no images |
 | diagnosis | object | Real-time violation diagnosis, present only when hits occur: `content` holds the matched sensitive word, `words` holds all matched sensitive words (used to highlight the preview) |
 
 #### 7.8 Get Comment Audit Statistics

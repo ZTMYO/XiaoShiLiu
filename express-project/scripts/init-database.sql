@@ -334,6 +334,16 @@ CREATE TABLE IF NOT EXISTS `user_ban` (
   CONSTRAINT `user_ban_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户封禁表';
 
+-- 20. 评论图片表
+CREATE TABLE IF NOT EXISTS `comment_images` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '图片ID',
+  `comment_id` bigint(20) NOT NULL COMMENT '评论ID',
+  `image_url` varchar(500) NOT NULL COMMENT '图片URL',
+  PRIMARY KEY (`id`),
+  KEY `idx_comment_id` (`comment_id`),
+  CONSTRAINT `comment_images_ibfk_1` FOREIGN KEY (`comment_id`) REFERENCES `comments` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='评论图片表';
+
 -- 插入默认管理员账户
 -- 密码: 123456
 INSERT INTO `admin` (`username`, `password`) VALUES 
