@@ -325,6 +325,24 @@ export async function createPost(data) {
   }
 }
 
+// 创建草稿（服务端固定为草稿状态）
+export async function createDraft(data) {
+  try {
+    const response = await postApi.createDraft(data)
+    return {
+      success: response.success,
+      data: response.data,
+      message: response.message
+    }
+  } catch (error) {
+    console.error('创建草稿失败:', error)
+    return {
+      success: false,
+      message: error.response?.data?.message || '创建草稿失败'
+    }
+  }
+}
+
 // 获取用户笔记列表
 export async function getUserPosts(params = {}) {
   try {
@@ -385,6 +403,24 @@ export async function updatePost(postId, data) {
     return {
       success: false,
       message: error.response?.data?.message || '更新笔记失败'
+    }
+  }
+}
+
+// 更新草稿（服务端固定为草稿状态）
+export async function updateDraft(postId, data) {
+  try {
+    const response = await postApi.updateDraft(postId, data)
+    return {
+      success: response.success,
+      data: response.data,
+      message: response.message || '草稿保存成功'
+    }
+  } catch (error) {
+    console.error('更新草稿失败:', error)
+    return {
+      success: false,
+      message: error.response?.data?.message || '更新草稿失败'
     }
   }
 }

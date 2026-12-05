@@ -1690,7 +1690,8 @@ Content-Type: application/json
 | imageDescriptions | object | 否 | 图片描述映射，形如 `{"图片URL": "描述"}`，图文笔记使用；写入 post_images.description |
 | video | object | 否 | 视频信息对象（视频笔记使用） |
 | tags | array | 否 | 标签名称数组（字符串数组） |
-| status | int | 否 | 笔记状态，0=发布（审核通过），1=草稿，2=待审核（默认2），3=未过审 |
+
+> 笔记状态由服务端决定：本接口创建的笔记固定为待审核（`status=2`），请求体中的 `status` 会被忽略；草稿请使用「创建草稿」接口。
 
 **video对象结构**:
 | 参数 | 类型 | 必填 | 说明 |
@@ -1712,8 +1713,7 @@ Content-Type: application/json
   "imageDescriptions": {
     "https://example.com/image1.jpg": "图片上写的那段文字"
   },
-  "tags": ["生活", "摄影", "分享"],
-  "status": 0
+  "tags": ["生活", "摄影", "分享"]
 }
 ```
 
@@ -1728,8 +1728,34 @@ Content-Type: application/json
     "url": "https://video.example.com/video.mp4",
     "coverUrl": "https://img.example.com/video_cover.jpg"
   },
-  "tags": ["生活", "视频", "分享"],
-  "status": 0
+  "tags": ["生活", "视频", "分享"]
+}
+```
+
+### 4.1 创建草稿
+**接口地址**: `POST /api/posts/drafts`
+**需要认证**: 是
+
+**说明**: 请求参数与「创建笔记」相同，但标题、内容、分类都可以为空；`status` 会被忽略，创建的笔记固定为草稿（`status=1`），不进入审核队列、不写 audit 记录。
+
+**请求示例**:
+```json
+{
+  "title": "未完成的草稿",
+  "content": "",
+  "category_id": null,
+  "type": 1,
+  "images": [],
+  "tags": []
+}
+```
+
+**响应示例**:
+```json
+{
+  "code": 200,
+  "message": "发布成功",
+  "data": { "id": 12 }
 }
 ```
 
@@ -1784,7 +1810,8 @@ Content-Type: application/json
 | imageDescriptions | object | 否 | 图片描述映射，形如 `{"图片URL": "描述"}`；写入 post_images.description。不传时后端会沿用库里原有的描述，不会清空 |
 | video | object | 否 | 视频信息对象（视频笔记使用） |
 | tags | array | 否 | 标签名称数组（字符串数组） |
-| status | int | 否 | 笔记状态，0=发布（审核通过），1=草稿，2=待审核（默认2），3=未过审 |
+
+> 笔记状态由服务端决定：本接口更新后的笔记固定回到待审核（`status=2`），请求体中的 `status` 会被忽略；草稿请使用「更新草稿」接口。
 
 **video对象结构**:
 | 参数 | 类型 | 必填 | 说明 |
@@ -1804,8 +1831,7 @@ Content-Type: application/json
   "imageDescriptions": {
     "https://example.com/new_image1.jpg": "图片上写的那段文字"
   },
-  "tags": ["生活", "日常", "分享"],
-  "status": 0
+  "tags": ["生活", "日常", "分享"]
 }
 ```
 
@@ -1821,6 +1847,26 @@ Content-Type: application/json
     "category": "生活",
     "updated_at": "2025-01-02T00:00:00.000Z"
   }
+}
+```
+
+### 7.1 更新草稿
+**接口地址**: `PUT /api/posts/drafts/:id`
+**需要认证**: 是
+
+**路径参数**:
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| id | int | 是 | 笔记ID |
+
+**说明**: 请求参数与「更新笔记」相同，但标题、内容、分类都可以为空；`status` 会被忽略，笔记固定保持草稿状态（`status=1`）。
+
+**响应示例**:
+```json
+{
+  "code": 200,
+  "message": "更新成功",
+  "data": { "id": 12 }
 }
 ```
 

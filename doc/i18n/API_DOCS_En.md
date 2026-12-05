@@ -1363,7 +1363,8 @@ General parameters for interfaces that support pagination:
 | imageDescriptions | object | No | Map of image URL to description, written into post_images.description |
 | video | object | No | Video info object (for video notes) |
 | tags | array | No | Array of Tag Names (string array) |
-| status | int | No | Post status, 0=published (approved), 1=draft, 2=pending review, 3=review rejected (default 2) |
+
+> Post status is decided by the server: notes created here always enter pending review (`status=2`); any `status` in the request body is ignored. Use "Create a Draft" for drafts.
 
 **Video Object Structure**:
 | Parameter | Type | Required | Description |
@@ -1382,8 +1383,7 @@ General parameters for interfaces that support pagination:
     "https://example.com/image1.jpg",
     "https://example.com/image2.jpg"
   ],
-  "tags": ["Life", "Photography", "Share"],
-  "status": 0
+  "tags": ["Life", "Photography", "Share"]
 }
 ```
 
@@ -1398,8 +1398,34 @@ General parameters for interfaces that support pagination:
     "url": "https://video.example.com/video.mp4",
     "coverUrl": "https://img.example.com/video_cover.jpg"
   },
-  "tags": ["Life", "Video", "Share"],
-  "status": 0
+  "tags": ["Life", "Video", "Share"]
+}
+```
+
+### 4.1 Create a Draft
+**API Endpoint**: `POST /api/posts/drafts`
+**Authentication Required**: Yes
+
+**Description**: Same parameters as "Create a Note", but title, content and category may be empty. Any `status` in the request body is ignored; the note is always saved as a draft (`status=1`) and does not enter the review queue or write an audit record.
+
+**Request Example**:
+```json
+{
+  "title": "Unfinished draft",
+  "content": "",
+  "category_id": null,
+  "type": 1,
+  "images": [],
+  "tags": []
+}
+```
+
+**Response Example**:
+```json
+{
+  "code": 200,
+  "message": "Published successfully",
+  "data": { "id": 12 }
 }
 ```
 
@@ -1453,7 +1479,8 @@ General parameters for interfaces that support pagination:
 | imageDescriptions | object | No | Map of image URL to description, written into post_images.description. If omitted, the existing description is kept |
 | video | object | No | Video info object (for video notes) |
 | tags | array | No | Array of Tag Names (string array) |
-| status | int | No | Post status, 0=published (approved), 1=draft, 2=pending review, 3=review rejected (default 2) |
+
+> Post status is decided by the server: updated notes return to pending review (`status=2`); any `status` in the request body is ignored. Use "Update a Draft" for drafts.
 
 **Video Object Structure**:
 | Parameter | Type | Required | Description |
@@ -1470,8 +1497,7 @@ General parameters for interfaces that support pagination:
   "images": [
     "https://example.com/new_image1.jpg"
   ],
-  "tags": ["Life", "Daily", "Share"],
-  "status": 0
+  "tags": ["Life", "Daily", "Share"]
 }
 ```
 
@@ -1487,6 +1513,26 @@ General parameters for interfaces that support pagination:
     "category": "Life",
     "updated_at": "2025-01-02T00:00:00.000Z"
   }
+}
+```
+
+### 7.1 Update a Draft
+**API Endpoint**: `PUT /api/posts/drafts/:id`
+**Authentication Required**: Yes
+
+**Path Parameters**:
+| Parameter | Type | Required | Description |
+|------|------|------|------|
+| id | int | Yes | Note ID |
+
+**Description**: Same parameters as "Update Note", but title, content and category may be empty. Any `status` in the request body is ignored; the note always stays a draft (`status=1`).
+
+**Response Example**:
+```json
+{
+  "code": 200,
+  "message": "Updated successfully",
+  "data": { "id": 12 }
 }
 ```
 

@@ -1362,7 +1362,8 @@ Authorization: Bearer <access_token>
 | imageDescriptions | object | 否 | 圖片描述映射，形如 `{"圖片URL": "描述"}`，寫入 post_images.description |
 | video | object | 否 | 視頻資訊物件（視頻筆記使用） |
 | tags | array | 否 | 標籤名稱陣列（字串陣列） |
-| status | int | 否 | 筆記狀態，0=發布（審核通過），1=草稿，2=待審核（預設2），3=未過審 |
+
+> 筆記狀態由服務端決定：此介面建立的筆記固定為待審核（`status=2`），請求體中的 `status` 會被忽略；草稿請使用「建立草稿」介面。
 
 **video物件結構**:
 | 參數 | 類型 | 必填 | 說明 |
@@ -1381,8 +1382,7 @@ Authorization: Bearer <access_token>
     "https://example.com/image1.jpg",
     "https://example.com/image2.jpg"
   ],
-  "tags": ["生活", "攝影", "分享"],
-  "status": 0
+  "tags": ["生活", "攝影", "分享"]
 }
 ```
 
@@ -1397,8 +1397,34 @@ Authorization: Bearer <access_token>
     "url": "https://video.example.com/video.mp4",
     "coverUrl": "https://img.example.com/video_cover.jpg"
   },
-  "tags": ["生活", "視頻", "分享"],
-  "status": 0
+  "tags": ["生活", "視頻", "分享"]
+}
+```
+
+### 4.1 建立草稿
+**接口地址**: `POST /api/posts/drafts`
+**需要認證**: 是
+
+**說明**: 請求參數與「建立筆記」相同，但標題、內容、分類都可以為空；`status` 會被忽略，建立的筆記固定為草稿（`status=1`），不進入審核佇列、不寫 audit 記錄。
+
+**請求示例**:
+```json
+{
+  "title": "未完成的草稿",
+  "content": "",
+  "category_id": null,
+  "type": 1,
+  "images": [],
+  "tags": []
+}
+```
+
+**響應示例**:
+```json
+{
+  "code": 200,
+  "message": "發布成功",
+  "data": { "id": 12 }
 }
 ```
 
@@ -1452,7 +1478,8 @@ Authorization: Bearer <access_token>
 | imageDescriptions | object | 否 | 圖片描述映射，形如 `{"圖片URL": "描述"}`，寫入 post_images.description。不傳時沿用資料庫中既有的描述 |
 | video | object | 否 | 視頻資訊物件（視頻筆記使用） |
 | tags | array | 否 | 標籤名稱陣列（字串陣列） |
-| status | int | 否 | 筆記狀態，0=發布（審核通過），1=草稿，2=待審核（預設2），3=未過審 |
+
+> 筆記狀態由服務端決定：此介面更新後的筆記固定回到待審核（`status=2`），請求體中的 `status` 會被忽略；草稿請使用「更新草稿」介面。
 
 **video物件結構**:
 | 參數 | 類型 | 必填 | 說明 |
@@ -1469,8 +1496,7 @@ Authorization: Bearer <access_token>
   "images": [
     "https://example.com/new_image1.jpg"
   ],
-  "tags": ["生活", "日常", "分享"],
-  "status": 0
+  "tags": ["生活", "日常", "分享"]
 }
 ```
 
@@ -1486,6 +1512,26 @@ Authorization: Bearer <access_token>
     "category": "生活",
     "updated_at": "2025-01-02T00:00:00.000Z"
   }
+}
+```
+
+### 7.1 更新草稿
+**接口地址**: `PUT /api/posts/drafts/:id`
+**需要認證**: 是
+
+**路徑參數**:
+| 參數 | 類型 | 必填 | 說明 |
+|------|------|------|------|
+| id | int | 是 | 筆記ID |
+
+**說明**: 請求參數與「更新筆記」相同，但標題、內容、分類都可以為空；`status` 會被忽略，筆記固定保持草稿狀態（`status=1`）。
+
+**響應示例**:
+```json
+{
+  "code": 200,
+  "message": "更新成功",
+  "data": { "id": 12 }
 }
 ```
 

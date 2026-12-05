@@ -100,14 +100,24 @@ export const postApi = {
     return request.get(`/posts/${postId}`)
   },
 
-  // 创建笔记
+  // 创建笔记（服务端固定为待审核）
   createPost(data) {
     return request.post('/posts', data)
   },
 
-  // 更新笔记
+  // 更新笔记（服务端固定为待审核）
   updatePost(postId, data) {
     return request.put(`/posts/${postId}`, data)
+  },
+
+  // 创建草稿（服务端固定为草稿）
+  createDraft(data) {
+    return request.post('/posts/drafts', data)
+  },
+
+  // 更新草稿（服务端固定为草稿）
+  updateDraft(postId, data) {
+    return request.put(`/posts/drafts/${postId}`, data)
   },
 
   // 删除笔记
