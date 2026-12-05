@@ -1433,58 +1433,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 7. 搜尋筆記
-**接口地址**: `GET /api/posts/search`
-
-**請求參數**:
-| 參數 | 類型 | 必填 | 說明 |
-|------|------|------|------|
-| keyword | string | 是 | 搜尋關鍵詞（支持標題和內容搜尋） |
-| page | int | 否 | 頁碼，預設1 |
-| limit | int | 否 | 每頁數量，預設20 |
-| category_id | int | 否 | 分類ID篩選 |
-
-**響應示例**:
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": {
-    "posts": [
-      {
-        "id": 1,
-        "title": "美麗的風景",
-        "content": "今天拍到了很美的風景",
-        "images": ["https://example.com/image1.jpg"],
-        "category": "photography",
-        "tags": ["風景", "攝影"],
-        "like_count": 10,
-        "comment_count": 5,
-        "collection_count": 3,
-        "view_count": 100,
-        "isLiked": false,
-        "isCollected": false,
-        "created_at": "2025-08-30T00:00:00.000Z",
-        "user": {
-          "id": 1,
-          "user_id": "user001",
-          "nickname": "用戶1",
-          "avatar": "https://example.com/avatar.jpg",
-          "verified": 0
-        }
-      }
-    ],
-    "pagination": {
-      "page": 1,
-      "limit": 20,
-      "total": 1,
-      "pages": 1
-    }
-  }
-}
-```
-
-### 8. 更新筆記
+### 7. 更新筆記
 **接口地址**: `PUT /api/posts/:id`
 **需要認證**: 是
 
@@ -1540,7 +1489,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 9. 刪除筆記
+### 8. 刪除筆記
 **接口地址**: `DELETE /api/posts/:id`
 **需要認證**: 是
 
@@ -1557,7 +1506,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 10. 取消收藏筆記
+### 9. 取消收藏筆記
 **接口地址**: `DELETE /api/posts/:id/collect`
 **需要認證**: 是
 
@@ -1574,7 +1523,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 11. 取得草稿列表
+### 10. 取得草稿列表
 **接口地址**: `GET /api/posts/drafts`
 **需要認證**: 是
 
@@ -3418,27 +3367,7 @@ Authorization: Bearer <access_token>
 
 ### 15. 管理員管理
 
-#### 15.1 測試接口
-**接口地址**: `GET /api/admin/test-users`
-**需要認證**: 是
-
-**說明**: 臨時測試接口，用於檢查用戶數據
-
-**響應示例**:
-```json
-{
-  "code": 200,
-  "data": [
-    {
-      "id": 1,
-      "user_id": "user001",
-      "nickname": "用戶1"
-    }
-  ]
-}
-```
-
-#### 15.2 獲取管理員清單
+#### 15.1 獲取管理員清單
 **接口地址**: `GET /api/admin/admins`
 **需要認證**: 是
 
@@ -3451,7 +3380,7 @@ Authorization: Bearer <access_token>
 | sortField | string | 否 | 排序字段（username, created_at） |
 | sortOrder | string | 否 | 排序方向（ASC, DESC） |
 
-#### 15.3 創建管理員
+#### 15.2 創建管理員
 **接口地址**: `POST /api/admin/admins`
 **需要認證**: 是
 
@@ -3461,23 +3390,23 @@ Authorization: Bearer <access_token>
 | username | string | 是 | 管理員用戶名 |
 | password | string | 是 | 管理員密碼（SHA2 加密存儲） |
 
-#### 15.4 更新管理員
+#### 15.3 更新管理員
 **接口地址**: `PUT /api/admin/admins/:id`
 **需要認證**: 是
 
 **說明**: 傳 `password` 字段可重置管理員密碼（SHA2 加密存儲）
 
-#### 15.5 刪除管理員
+#### 15.4 刪除管理員
 **接口地址**: `DELETE /api/admin/admins/:id`
 **需要認證**: 是
 
-#### 15.6 批量刪除管理員
+#### 15.5 批量刪除管理員
 **接口地址**: `DELETE /api/admin/admins`
 **需要認證**: 是
 
 **說明**: 請求體為 `{ "ids": [...] }`
 
-#### 15.7 獲取單個管理員
+#### 15.6 獲取單個管理員
 **接口地址**: `GET /api/admin/admins/:id`
 **需要認證**: 是
 

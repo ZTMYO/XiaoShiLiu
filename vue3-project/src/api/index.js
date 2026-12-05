@@ -100,11 +100,6 @@ export const postApi = {
     return request.get(`/posts/${postId}`)
   },
 
-  // 搜索笔记
-  searchPosts(keyword, params = {}) {
-    return request.get('/search/posts', { params: { keyword, ...params } })
-  },
-
   // 创建笔记
   createPost(data) {
     return request.post('/posts', data)

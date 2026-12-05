@@ -1434,59 +1434,7 @@ General parameters for interfaces that support pagination:
 }
 ```
 
-### 7. Search Notes
-**API Endpoint**: `GET /api/posts/search`
-
-**Request Parameters**:
-| Parameter | Type | Required | Description |
-|------|------|------|------|
-| keyword | string | Yes | Search keyword (supports title and content search) |
-| page | int | No | Page number, default 1 |
-| limit | int | No | Number of items per page, default 20 |
-| category_id | int | No | Category ID filter |
-
-**Response Example**:
-
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": {
-    "posts": [
-      {
-        "id": 1,
-        "title": "Beautiful Scenery",
-        "content": "I took some beautiful scenery today",
-        "images": ["https://example.com/image1.jpg"],
-        "category": "Photography",
-        "tags": ["Scenery", "Photography"],
-        "like_count": 10,
-        "comment_count": 5,
-        "collection_count": 3,
-        "view_count": 100,
-        "isLiked": false,
-        "isCollected": false,
-        "created_at": "2025-08-30T00:00:00.000Z",
-        "user": {
-          "id": 1,
-          "user_id": "user001",
-          "nickname": "User 1",
-          "avatar": "https://example.com/avatar.jpg",
-          "verified": 0
-        }
-      }
-    ],
-    "pagination": {
-      "page": 1,
-      "limit": 20,
-      "total": 1,
-      "pages": 1
-    }
-  }
-}
-```
-
-### 8. Update Note
+### 7. Update Note
 **API Endpoint**: `PUT /api/posts/:id`
 **Authentication Required**: Yes
 
@@ -1542,7 +1490,7 @@ General parameters for interfaces that support pagination:
 }
 ```
 
-### 9. Delete Note
+### 8. Delete Note
 **API Endpoint**: `DELETE /api/posts/:id`
 **Authentication Required**: Yes
 
@@ -1559,7 +1507,7 @@ General parameters for interfaces that support pagination:
 }
 ```
 
-### 10. Cancel Collecting Note
+### 9. Cancel Collecting Note
 **API Endpoint**: `DELETE /api/posts/:id/collect`
 **Authentication Required**: Yes
 
@@ -1576,7 +1524,7 @@ General parameters for interfaces that support pagination:
 }
 ```
 
-### 11. Get Draft List
+### 10. Get Draft List
 **API Endpoint**: `GET /api/posts/drafts`
 **Authentication Required**: Yes
 
@@ -3420,27 +3368,7 @@ Administrator interfaces use JWT authentication:
 
 ### 15. Administrator Management
 
-#### 15.1 Test Interface
-**API Endpoint**: `GET /api/admin/test-users`
-**Authentication Required**: Yes
-
-**Description**: Temporary test interface, used for checking user data
-
-**Response Example**:
-```json
-{
-  "code": 200,
-  "data": [
-    {
-      "id": 1,
-      "user_id": "user001",
-      "nickname": "User 1"
-    }
-  ]
-}
-```
-
-#### 15.2 Get Admin List
+#### 15.1 Get Admin List
 **API Endpoint**: `GET /api/admin/admins`
 **Authentication Required**: Yes
 
@@ -3453,7 +3381,7 @@ Administrator interfaces use JWT authentication:
 | sortField | string | No | Sorting field (username, created_at) |
 | sortOrder | string | No | Sorting direction (ASC, DESC) |
 
-#### 15.3 Create Admin
+#### 15.2 Create Admin
 **API Endpoint**: `POST /api/admin/admins`
 **Authentication Required**: Yes
 
@@ -3463,23 +3391,23 @@ Administrator interfaces use JWT authentication:
 | username | string | Yes | Admin username |
 | password | string | Yes | Admin password (stored with SHA2 hash) |
 
-#### 15.4 Update Admin
+#### 15.3 Update Admin
 **API Endpoint**: `PUT /api/admin/admins/:id`
 **Authentication Required**: Yes
 
 **Description**: Pass the `password` field to reset the admin password (stored with SHA2 hash)
 
-#### 15.5 Delete Admin
+#### 15.4 Delete Admin
 **API Endpoint**: `DELETE /api/admin/admins/:id`
 **Authentication Required**: Yes
 
-#### 15.6 Bulk Delete Admins
+#### 15.5 Bulk Delete Admins
 **API Endpoint**: `DELETE /api/admin/admins`
 **Authentication Required**: Yes
 
 **Description**: Request body is `{ "ids": [...] }`
 
-#### 15.7 Get Single Admin
+#### 15.6 Get Single Admin
 **API Endpoint**: `GET /api/admin/admins/:id`
 **Authentication Required**: Yes
 

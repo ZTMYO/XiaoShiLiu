@@ -1357,20 +1357,6 @@ const likesCrudConfig = {
 // 生成点赞CRUD处理器
 const likesHandlers = createCrudHandlers(likesCrudConfig)
 
-// 临时测试接口 - 检查用户数据
-router.get('/test-users', adminAuth, async (req, res) => {
-  try {
-    const { pool } = require('../config/config')
-    const [users] = await pool.execute(
-      'SELECT id, user_id, nickname FROM users WHERE id IN (SELECT DISTINCT user_id FROM likes LIMIT 10)'
-    )
-    res.json({ code: RESPONSE_CODES.SUCCESS, data: users })
-  } catch (error) {
-    console.error('测试用户数据失败:', error)
-    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ code: RESPONSE_CODES.ERROR, message: '服务器错误' })
-  }
-})
-
 // 点赞路由
 router.post('/likes', adminAuth, likesHandlers.create)
 router.put('/likes/:id', adminAuth, likesHandlers.update)

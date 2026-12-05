@@ -1765,59 +1765,7 @@ Content-Type: application/json
 }
 ```
 
-### 7. 搜索笔记
-**接口地址**: `GET /api/posts/search`
-**需要认证**: 否
-
-**请求参数**:
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| keyword | string | 是 | 搜索关键词（支持标题和内容搜索） |
-| page | int | 否 | 页码，默认1 |
-| limit | int | 否 | 每页数量，默认20 |
-| category_id | int | 否 | 分类ID筛选 |
-
-**响应示例**:
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": {
-    "posts": [
-      {
-        "id": 1,
-        "title": "美丽的风景",
-        "content": "今天拍到了很美的风景",
-        "images": ["https://example.com/image1.jpg"],
-        "category": "photography",
-        "tags": ["风景", "摄影"],
-        "like_count": 10,
-        "comment_count": 5,
-        "collection_count": 3,
-        "view_count": 100,
-        "isLiked": false,
-        "isCollected": false,
-        "created_at": "2025-08-30T00:00:00.000Z",
-        "user": {
-          "id": 1,
-          "user_id": "user001",
-          "nickname": "用户1",
-          "avatar": "https://example.com/avatar.jpg",
-          "verified": 0
-        }
-      }
-    ],
-    "pagination": {
-      "page": 1,
-      "limit": 20,
-      "total": 1,
-      "pages": 1
-    }
-  }
-}
-```
-
-### 8. 更新笔记
+### 7. 更新笔记
 **接口地址**: `PUT /api/posts/:id`
 **需要认证**: 是
 
@@ -1876,7 +1824,7 @@ Content-Type: application/json
 }
 ```
 
-### 9. 删除笔记
+### 8. 删除笔记
 **接口地址**: `DELETE /api/posts/:id`
 **需要认证**: 是
 
@@ -1893,7 +1841,7 @@ Content-Type: application/json
 }
 ```
 
-### 10. 取消收藏笔记
+### 9. 取消收藏笔记
 **接口地址**: `DELETE /api/posts/:id/collect`
 **需要认证**: 是
 
@@ -1910,7 +1858,7 @@ Content-Type: application/json
 }
 ```
 
-### 11. 获取草稿列表
+### 10. 获取草稿列表
 **接口地址**: `GET /api/posts/drafts`
 **需要认证**: 是
 
@@ -3755,27 +3703,7 @@ Content-Type: application/json
 
 ### 15. 管理员管理
 
-#### 15.1 测试接口
-**接口地址**: `GET /api/admin/test-users`
-**需要认证**: 是
-
-**说明**: 临时测试接口，用于检查用户数据
-
-**响应示例**:
-```json
-{
-  "code": 200,
-  "data": [
-    {
-      "id": 1,
-      "user_id": "user001",
-      "nickname": "用户1"
-    }
-  ]
-}
-```
-
-#### 15.2 获取管理员列表
+#### 15.1 获取管理员列表
 **接口地址**: `GET /api/admin/admins`
 **需要认证**: 是
 
@@ -3788,7 +3716,7 @@ Content-Type: application/json
 | sortField | string | 否 | 排序字段（username, created_at） |
 | sortOrder | string | 否 | 排序方向（ASC, DESC） |
 
-#### 15.3 创建管理员
+#### 15.2 创建管理员
 **接口地址**: `POST /api/admin/admins`
 **需要认证**: 是
 
@@ -3798,23 +3726,23 @@ Content-Type: application/json
 | username | string | 是 | 管理员用户名 |
 | password | string | 是 | 管理员密码（SHA2 加密存储） |
 
-#### 15.4 更新管理员
+#### 15.3 更新管理员
 **接口地址**: `PUT /api/admin/admins/:id`
 **需要认证**: 是
 
 **说明**: 传 `password` 字段可重置管理员密码（SHA2 加密存储）
 
-#### 15.5 删除管理员
+#### 15.4 删除管理员
 **接口地址**: `DELETE /api/admin/admins/:id`
 **需要认证**: 是
 
-#### 15.6 批量删除管理员
+#### 15.5 批量删除管理员
 **接口地址**: `DELETE /api/admin/admins`
 **需要认证**: 是
 
 **说明**: 请求体为 `{ "ids": [...] }`
 
-#### 15.7 获取单个管理员
+#### 15.6 获取单个管理员
 **接口地址**: `GET /api/admin/admins/:id`
 **需要认证**: 是
 
