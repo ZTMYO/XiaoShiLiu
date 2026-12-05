@@ -4,7 +4,7 @@ const { HTTP_STATUS, RESPONSE_CODES } = require('../constants')
 const { pool, features } = require('../config/config')
 const { createCrudHandlers, createAdminListRoute } = require('../middleware/crudFactory')
 const { recordExists } = require('../utils/dbHelper')
-const { adminAuth } = require('../utils/uploadHelper')
+const { adminAuth } = require('../middleware/auth')
 const {
   validateLikeOrFavoriteData,
   validateFollowData,
@@ -83,7 +83,7 @@ const postsCrudConfig = {
 
   // 创建前的自定义验证和处理
   beforeCreate: async (data, req) => {
-    const { user_id, images, image_urls, tags, video_upload, video, video_url, cover_url } = data
+    const { user_id, images, tags, video_upload, video, video_url, cover_url } = data
 
     // 检查用户是否存在
     const [userResult] = await pool.execute('SELECT id FROM users WHERE id = ?', [String(user_id)])
@@ -99,7 +99,6 @@ const postsCrudConfig = {
     // 保存关联数据到req对象，供afterCreate使用
     req._postData = {
       images,
-      image_urls,
       tags,
       video_upload,
       video,
@@ -108,7 +107,6 @@ const postsCrudConfig = {
     }
 
     // 删除不属于posts表的字段
-    delete data.image_urls
     delete data.images
     delete data.tags
     delete data.video_upload
@@ -123,9 +121,9 @@ const postsCrudConfig = {
   afterCreate: async (postId, data, req) => {
     // 从req._postData获取关联数据（在beforeCreate中保存的）
     const postData = req._postData || {}
-    const { images, image_urls, tags } = postData
+    const { images, tags } = postData
     // 处理图片信息
-    if (images !== undefined || image_urls !== undefined) {
+    if (images !== undefined) {
       // 收集所有有效的图片URL
       const allImages = []
       // 处理images字段
@@ -143,15 +141,6 @@ const postsCrudConfig = {
             }
           }
         }
-      }
-
-      // 处理image_urls字段
-      if (image_urls && Array.isArray(image_urls)) {
-        const validUrls = image_urls.filter(url =>
-          url &&
-          typeof url === 'string'
-        )
-        allImages.push(...validUrls)
       }
 
       // 插入图片
@@ -253,24 +242,15 @@ const postsCrudConfig = {
 
   // 更新后的处理（处理图片和标签）
   afterUpdate: async (postId, data, req) => {
-    const { images, image_urls, tags } = data
+    const { images, tags } = data
 
     // 更新图片信息
-    if (images !== undefined || image_urls !== undefined) {
+    if (images !== undefined) {
       // 删除原有图片
       await pool.execute('DELETE FROM post_images WHERE post_id = ?', [String(postId)])
 
       // 使用Set来避免重复的图片URL
       const allImagesSet = new Set()
-
-      // 处理image_urls字段
-      if (image_urls && Array.isArray(image_urls)) {
-        for (const url of image_urls) {
-          if (url && typeof url === 'string') {
-            allImagesSet.add(url)
-          }
-        }
-      }
 
       // 处理images字段
       if (images && Array.isArray(images)) {
@@ -502,7 +482,7 @@ const postsCrudConfig = {
         }
       } else {
         // 图文笔记：获取图片信息
-        const [images] = await pool.execute('SELECT image_url FROM post_images WHERE post_id = ?', [String(postId)])
+        const [images] = await pool.execute('SELECT image_url FROM post_images WHERE post_id = ? ORDER BY id', [String(postId)])
         post.images = images.map(img => img.image_url)
       }
 
@@ -658,7 +638,7 @@ const postsCrudConfig = {
         const postIds = posts.map(p => p.id)
 
         // 批量获取图片
-        const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?)', [postIds])
+        const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?) ORDER BY post_id, id', [postIds])
         const imageMap = {}
         images.forEach(img => {
           if (!imageMap[img.post_id]) imageMap[img.post_id] = []
@@ -950,11 +930,11 @@ const commentsCrudConfig = {
       return { isValid: false, message: '笔记不存在' }
     }
 
-    // 如果是回复评论，检查父评论是否存在
+    // 如果是回复评论，检查父评论存在且属于同一笔记
     if (parent_id) {
-      const [parentResult] = await pool.execute('SELECT id FROM comments WHERE id = ?', [String(parent_id)])
+      const [parentResult] = await pool.execute('SELECT id FROM comments WHERE id = ? AND post_id = ?',[String(parent_id), String(post_id)])
       if (parentResult.length === 0) {
-        return { isValid: false, message: '父评论不存在' }
+        return { isValid: false, message: '父评论不存在或不属于该笔记' }
       }
     }
 
@@ -1073,6 +1053,23 @@ const commentsCrudConfig = {
         const hits = findSensitiveWords(comment.content || '')
         if (hits.length > 0) comment.diagnosis = { content: hits[0], words: hits }
       })
+
+      // 批量加载评论图片，供管理后台图片列预览
+      if (comments.length > 0) {
+        const commentIds = comments.map(c => c.id)
+        const [imgRows] = await pool.query(
+          'SELECT comment_id, image_url FROM comment_images WHERE comment_id IN (?) ORDER BY comment_id, id',
+          [commentIds]
+        )
+        const imageMap = {}
+        imgRows.forEach(img => {
+          if (!imageMap[img.comment_id]) imageMap[img.comment_id] = []
+          imageMap[img.comment_id].push(img.image_url)
+        })
+        comments.forEach(comment => {
+          comment.images = imageMap[comment.id] || []
+        })
+      }
 
       return {
         data: comments,
@@ -1359,20 +1356,6 @@ const likesCrudConfig = {
 
 // 生成点赞CRUD处理器
 const likesHandlers = createCrudHandlers(likesCrudConfig)
-
-// 临时测试接口 - 检查用户数据
-router.get('/test-users', adminAuth, async (req, res) => {
-  try {
-    const { pool } = require('../config/config')
-    const [users] = await pool.execute(
-      'SELECT id, user_id, nickname FROM users WHERE id IN (SELECT DISTINCT user_id FROM likes LIMIT 10)'
-    )
-    res.json({ code: RESPONSE_CODES.SUCCESS, data: users })
-  } catch (error) {
-    console.error('测试用户数据失败:', error)
-    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ code: RESPONSE_CODES.ERROR, message: '服务器错误' })
-  }
-})
 
 // 点赞路由
 router.post('/likes', adminAuth, likesHandlers.create)
@@ -2868,7 +2851,7 @@ router.put('/audit/:id/approve', adminAuth, async (req, res) => {
     const [verificationResult] = await pool.query('SELECT user_id, type FROM user_verification WHERE id = ?', [id])
     if (verificationResult.length === 0) {
       return res.status(HTTP_STATUS.NOT_FOUND).json({
-        code: RESPONSE_CODES.ERROR,
+        code: RESPONSE_CODES.NOT_FOUND,
         message: '认证记录不存在'
       })
     }
@@ -2926,7 +2909,7 @@ router.put('/audit/:id/reject', adminAuth, async (req, res) => {
     const [verificationResult] = await pool.query('SELECT user_id, type FROM user_verification WHERE id = ?', [id])
     if (verificationResult.length === 0) {
       return res.status(HTTP_STATUS.NOT_FOUND).json({
-        code: RESPONSE_CODES.ERROR,
+        code: RESPONSE_CODES.NOT_FOUND,
         message: '认证记录不存在'
       })
     }

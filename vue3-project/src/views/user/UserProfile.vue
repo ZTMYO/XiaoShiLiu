@@ -315,7 +315,7 @@ onMounted(async () => {
 
 
     <div class="tab" ref="tabBarRef" v-if="userInfo.nickname">
-      <div v-for="item in tabs" class="tab-item" :class="{ active: activeTab === item.name }"
+      <div v-for="item in tabs" :key="item.name" class="tab-item" :class="{ active: activeTab === item.name }"
         @click="onTabClick(item.name)">
         {{ item.label }}
       </div>
@@ -323,7 +323,7 @@ onMounted(async () => {
     </div>
 
     <div class="fixedTab" :class="{ hidden: scrollY < 300 }" ref="fixedTabBarRef" v-if="userInfo.nickname">
-      <div v-for="item in tabs" class="tab-item" :class="{ active: activeTab === item.name }"
+      <div v-for="item in tabs" :key="item.name" class="tab-item" :class="{ active: activeTab === item.name }"
         @click="onTabClick(item.name)">
         {{ item.label }}
       </div>

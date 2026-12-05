@@ -36,106 +36,28 @@ async function deleteCommentRecursive(commentId, status) {
   return acc;
 }
 
-// 获取评论列表
-router.get('/', optionalAuth, async (req, res) => {
-  try {
-    const postId = req.query.post_id;
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
-    const offset = (page - 1) * limit;
-    const currentUserId = req.user ? req.user.id : null;
-
-    if (!postId) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '缺少笔记ID' });
-    }
-
-    // 获取顶级评论（parent_id为NULL）：他人只看已过审，本人可看自己的待审/未过审
-    const [rows] = await pool.execute(
-      `SELECT c.*, u.nickname, u.avatar as user_avatar, u.id as user_auto_id, u.user_id as user_display_id, u.location as user_location, u.verified
-       FROM comments c
-       LEFT JOIN users u ON c.user_id = u.id
-       WHERE c.post_id = ? AND c.parent_id IS NULL
-         AND (c.status = 1 OR (c.user_id = ? AND c.status IN (0, 2)))
-       ORDER BY c.is_pinned DESC, c.created_at DESC
-       LIMIT ? OFFSET ?`,
-      [postId.toString(), currentUserId, limit.toString(), offset.toString()]
-    );
-
-    if (rows.length > 0) {
-      const commentIds = rows.map(c => c.id);
-      
-      // 批量获取点赞状态
-      let likedCommentIds = new Set();
-      if (currentUserId) {
-        const [likes] = await pool.query(
-          'SELECT target_id FROM likes WHERE user_id = ? AND target_type = 2 AND target_id IN (?)',
-          [currentUserId.toString(), commentIds]
-        );
-        likedCommentIds = new Set(likes.map(l => l.target_id.toString()));
-      }
-
-      // 批量获取子评论数量（与列表可见性规则保持一致）
-      const [replyCounts] = await pool.query(
-        'SELECT parent_id, COUNT(*) as count FROM comments WHERE parent_id IN (?) AND (status = 1 OR (user_id = ? AND status IN (0, 2))) GROUP BY parent_id',
-        [commentIds, currentUserId]
-      );
-      const replyCountMap = {};
-      replyCounts.forEach(r => {
-        replyCountMap[r.parent_id] = r.count;
-      });
-
-      // 组装数据
-      for (let comment of rows) {
-        comment.liked = likedCommentIds.has(comment.id.toString());
-        comment.reply_count = replyCountMap[comment.id] || 0;
-      }
-    }
-
-    // 获取总数
-    const [countResult] = await pool.execute(
-      `SELECT COUNT(*) as total FROM comments
-       WHERE post_id = ? AND parent_id IS NULL
-         AND (status = 1 OR (user_id = ? AND status IN (0, 2)))`,
-      [postId.toString(), currentUserId]
-    );
-    const total = countResult[0].total;
-
-    res.json({
-      code: RESPONSE_CODES.SUCCESS,
-      message: 'success',
-      data: {
-        comments: rows,
-        pagination: {
-          page,
-          limit,
-          total,
-          pages: Math.ceil(total / limit)
-        }
-      }
-    });
-  } catch (error) {
-    console.error('获取评论列表失败:', error);
-    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ code: RESPONSE_CODES.ERROR, message: ERROR_MESSAGES.INTERNAL_SERVER_ERROR });
-  }
-});
-
 // 创建评论
 router.post('/', authenticateToken, async (req, res) => {
   try {
     const { post_id, content, parent_id } = req.body;
     const userId = req.user.id;
 
-    // 验证必填字段
-    if (!post_id || !content) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '笔记ID和评论内容不能为空' });
+    // 评论图片：与笔记一致，只取非空字符串 URL（无白名单、数量与长度限制）
+    const images = Array.isArray(req.body.images)
+      ? req.body.images.filter(url => url && typeof url === 'string')
+      : [];
+
+    // 验证必填字段：笔记ID必填，内容与图片至少一项非空
+    if (!post_id) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '笔记ID不能为空' });
     }
 
-    // 对内容进行安全过滤，防止XSS攻击
-    const sanitizedContent = sanitizeContent(content);
-    
-    // 再次验证过滤后的内容不为空
-    if (!sanitizedContent.trim()) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '评论内容不能为空' });
+    // 对内容进行安全过滤，防止XSS攻击（纯图片评论时内容可能为空或未传）
+    const sanitizedContent = sanitizeContent(content || '');
+
+    // 以将要入库的内容为准：过滤后仍为空且没有图片时拒绝
+    if (!sanitizedContent && images.length === 0) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '评论内容或图片不能为空' });
     }
 
     // 验证笔记是否存在
@@ -144,11 +66,11 @@ router.post('/', authenticateToken, async (req, res) => {
       return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '笔记不存在' });
     }
 
-    // 如果是回复评论，验证父评论是否存在
+    // 如果是回复评论，验证父评论存在且属于同一笔记
     if (parent_id) {
-      const [parentRows] = await pool.execute('SELECT id FROM comments WHERE id = ?', [parent_id.toString()]);
+      const [parentRows] = await pool.execute('SELECT id FROM comments WHERE id = ? AND post_id = ?',[parent_id.toString(), post_id.toString()]);
       if (parentRows.length === 0) {
-        return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '父评论不存在' });
+        return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '父评论不存在或不属于该笔记' });
       }
     }
 
@@ -164,6 +86,16 @@ router.post('/', authenticateToken, async (req, res) => {
     );
 
     const commentId = result.insertId;
+
+    // 写入评论图片（评论待审核时同样入库，审核通过后随评论一并展示）
+    if (images.length > 0) {
+      for (const imageUrl of images) {
+        await pool.execute(
+          'INSERT INTO comment_images (comment_id, image_url) VALUES (?, ?)',
+          [commentId.toString(), imageUrl]
+        );
+      }
+    }
 
     if (commentStatus === 1) {
       // 更新笔记评论数
@@ -245,6 +177,7 @@ router.post('/', authenticateToken, async (req, res) => {
     const commentData = commentRows[0];
     commentData.liked = false; // 新创建的评论默认未点赞
     commentData.reply_count = 0; // 新创建的评论默认无回复
+    commentData.images = images; // 评论图片 URL 数组
 
     console.log('创建评论成功 - 用户ID: %s, 评论ID: %s, 状态: %s', userId, commentId, commentStatus);
 
@@ -297,6 +230,23 @@ router.get('/:id/replies', optionalAuth, async (req, res) => {
       for (let comment of rows) {
         comment.liked = false;
       }
+    }
+
+    // 批量获取评论图片，按 comment_id 组装
+    const imageMap = {};
+    if (rows.length > 0) {
+      const replyIds = rows.map(c => c.id);
+      const [imgRows] = await pool.query(
+        'SELECT comment_id, image_url FROM comment_images WHERE comment_id IN (?) ORDER BY comment_id, id',
+        [replyIds]
+      );
+      imgRows.forEach(img => {
+        if (!imageMap[img.comment_id]) imageMap[img.comment_id] = [];
+        imageMap[img.comment_id].push(img.image_url);
+      });
+    }
+    for (const comment of rows) {
+      comment.images = imageMap[comment.id] || [];
     }
 
     // 获取总数

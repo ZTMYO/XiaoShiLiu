@@ -153,7 +153,8 @@ router.get('/:id', async (req, res) => {
     const userIdParam = req.params.id;
     // 只通过小石榴号(user_id)进行查找
     const [rows] = await pool.execute(
-      `SELECT u.id, u.user_id, u.nickname, u.avatar, u.bio, u.location, u.email, u.gender, u.zodiac_sign, u.mbti, u.education, u.major, u.interests, u.follow_count, u.fans_count, u.like_count, u.created_at, u.verified, uv.title as verified_title
+      // 不返回 email：本接口对匿名用户开放，邮箱属个人信息，仅 /auth/me 对本人返回
+      `SELECT u.id, u.user_id, u.nickname, u.avatar, u.bio, u.location, u.gender, u.zodiac_sign, u.mbti, u.education, u.major, u.interests, u.follow_count, u.fans_count, u.like_count, u.created_at, u.verified, uv.title as verified_title
        FROM users u
        LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
        WHERE u.user_id = ?`,
@@ -318,7 +319,7 @@ router.get('/:id/posts', optionalAuth, async (req, res) => {
       videos.forEach(v => { videoMap[v.post_id] = v; });
 
       // 批量获取图片信息
-      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?)', [postIds]);
+      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?) ORDER BY post_id, id', [postIds]);
       const imageMap = {};
       images.forEach(img => {
         if (!imageMap[img.post_id]) imageMap[img.post_id] = [];
@@ -437,7 +438,7 @@ router.get('/:id/collections', optionalAuth, async (req, res) => {
       videos.forEach(v => { videoMap[v.post_id] = v; });
 
       // 批量获取图片信息
-      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?)', [postIds]);
+      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?) ORDER BY post_id, id', [postIds]);
       const imageMap = {};
       images.forEach(img => {
         if (!imageMap[img.post_id]) imageMap[img.post_id] = [];
@@ -556,7 +557,7 @@ router.get('/:id/likes', optionalAuth, async (req, res) => {
       videos.forEach(v => { videoMap[v.post_id] = v; });
 
       // 批量获取图片信息
-      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?)', [postIds]);
+      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?) ORDER BY post_id, id', [postIds]);
       const imageMap = {};
       images.forEach(img => {
         if (!imageMap[img.post_id]) imageMap[img.post_id] = [];
@@ -1275,7 +1276,6 @@ router.put('/:id', authenticateToken, async (req, res) => {
     res.json({
       code: RESPONSE_CODES.SUCCESS,
       message: '资料更新成功',
-      success: true,
       data: updatedUser[0]
     });
   } catch (error) {
@@ -1332,8 +1332,7 @@ router.put('/:id/password', authenticateToken, async (req, res) => {
 
     res.json({
       code: RESPONSE_CODES.SUCCESS,
-      message: '密码修改成功',
-      success: true
+      message: '密码修改成功'
     });
   } catch (error) {
     console.error('修改密码失败:', error);
@@ -1374,8 +1373,7 @@ router.delete('/:id', authenticateToken, async (req, res) => {
 
     res.json({
       code: RESPONSE_CODES.SUCCESS,
-      message: '账号删除成功',
-      success: true
+      message: '账号删除成功'
     });
   } catch (error) {
     // 回滚事务
@@ -1452,7 +1450,7 @@ router.post('/verification', authenticateToken, async (req, res) => {
       [type.toString(), userId.toString()]
     );
 
-    res.status(HTTP_STATUS.CREATED).json({
+    res.status(HTTP_STATUS.OK).json({
       code: RESPONSE_CODES.SUCCESS,
       message: '认证申请提交成功，请耐心等待审核',
       data: {
@@ -1462,8 +1460,8 @@ router.post('/verification', authenticateToken, async (req, res) => {
   } catch (error) {
     console.error('提交认证申请错误:', error);
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
-      code: RESPONSE_CODES.SERVER_ERROR,
-      message: ERROR_MESSAGES.SERVER_ERROR
+      code: RESPONSE_CODES.ERROR,
+      message: ERROR_MESSAGES.INTERNAL_SERVER_ERROR
     });
   }
 });
@@ -1487,8 +1485,8 @@ router.get('/verification/status', authenticateToken, async (req, res) => {
   } catch (error) {
     console.error('获取认证状态错误:', error);
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
-      code: RESPONSE_CODES.SERVER_ERROR,
-      message: ERROR_MESSAGES.SERVER_ERROR
+      code: RESPONSE_CODES.ERROR,
+      message: ERROR_MESSAGES.INTERNAL_SERVER_ERROR
     });
   }
 });
@@ -1536,8 +1534,8 @@ router.delete('/verification/revoke', authenticateToken, async (req, res) => {
   } catch (error) {
     console.error('撤回认证申请错误:', error);
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
-      code: RESPONSE_CODES.SERVER_ERROR,
-      message: ERROR_MESSAGES.SERVER_ERROR
+      code: RESPONSE_CODES.ERROR,
+      message: ERROR_MESSAGES.INTERNAL_SERVER_ERROR
     });
   }
 });

@@ -1,6 +1,5 @@
-import { postApi } from './index.js'
+import { postApi, userApi, searchApi } from './index.js'
 import request from './request.js'
-import apiConfig from '@/config/api.js'
 import { hasViewedPost, markPostAsViewed } from '@/utils/viewTracker.js'
 import { getDefaultAvatar } from '@/utils/imageUtils'
 
@@ -89,13 +88,9 @@ export async function getPostList(params = {}) {
     if (userId && type) {
       if (type === 'collections') {
         // 获取用户收藏的笔记
-        response = await fetch(`${apiConfig.baseURL}/users/${userId}/collections?page=${page}&limit=${limit}`, {
-          headers: {
-            'Authorization': `Bearer ${localStorage.getItem('token')}`
-          }
-        }).then(res => res.json())
+        response = await postApi.getUserCollections(userId, { page, limit })
 
-        if (response && response.code === 200 && response.data && response.data.collections) {
+        if (response && response.success && response.data && response.data.collections) {
           return {
             posts: response.data.collections.map(transformPostData),
             pagination: response.data.pagination,
@@ -104,13 +99,9 @@ export async function getPostList(params = {}) {
         }
       } else if (type === 'likes') {
         // 获取用户点赞的笔记
-        response = await fetch(`${apiConfig.baseURL}/users/${userId}/likes?page=${page}&limit=${limit}`, {
-          headers: {
-            'Authorization': `Bearer ${localStorage.getItem('token')}`
-          }
-        }).then(res => res.json())
+        response = await userApi.getUserLikes(userId, { page, limit })
 
-        if (response && response.code === 200 && response.data && response.data.posts) {
+        if (response && response.success && response.data && response.data.posts) {
           return {
             posts: response.data.posts.map(transformPostData),
             pagination: response.data.pagination,
@@ -119,37 +110,30 @@ export async function getPostList(params = {}) {
         }
       } else if (type === 'posts') {
         // 获取用户自己发布的笔记
-        const searchParams = new URLSearchParams({
-          page: page.toString(),
-          limit: limit.toString()
-        })
+        const query = { page, limit }
 
         if (category) {
-          searchParams.append('category', category)
+          query.category = category
         }
 
         if (searchKeyword && searchKeyword.trim()) {
-          searchParams.append('keyword', searchKeyword.trim())
+          query.keyword = searchKeyword.trim()
         }
 
         if (sort) {
-          searchParams.append('sort', sort)
+          query.sort = sort
         }
 
         // 传递状态筛选参数
         // status=all: 查询已发布(0)和待审核(2) - 用于笔记管理
         // 不传或status=published: 只查询已发布(0) - 用于个人主页
         if (status) {
-          searchParams.append('status', status)
+          query.status = status
         }
 
-        response = await fetch(`${apiConfig.baseURL}/users/${userId}/posts?${searchParams.toString()}`, {
-          headers: {
-            'Authorization': `Bearer ${localStorage.getItem('token')}`
-          }
-        }).then(res => res.json())
+        response = await postApi.getUserPosts(userId, query)
 
-        if (response && response.code === 200 && response.data && response.data.posts) {
+        if (response && response.success && response.data && response.data.posts) {
           return {
             posts: response.data.posts.map(transformPostData),
             pagination: response.data.pagination,
@@ -159,28 +143,24 @@ export async function getPostList(params = {}) {
       }
     } else if ((searchKeyword && searchKeyword.trim()) || (searchTag && searchTag.trim())) {
       // 如果有搜索关键词或标签，使用新的统一搜索API
-      const searchParams = new URLSearchParams({
+      const query = {
         type: type || 'posts',
-        page: page.toString(),
-        limit: limit.toString()
-      })
+        page,
+        limit
+      }
 
       if (searchKeyword && searchKeyword.trim()) {
-        searchParams.append('keyword', searchKeyword.trim())
+        query.keyword = searchKeyword.trim()
       }
 
       if (searchTag && searchTag.trim()) {
-        searchParams.append('tag', searchTag.trim())
+        query.tag = searchTag.trim()
       }
 
-      response = await fetch(`${apiConfig.baseURL}/search?${searchParams.toString()}`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        }
-      }).then(res => res.json())
+      response = await searchApi.search(query)
 
       // 适配新的搜索API返回格式 - posts模式返回笔记数据
-      if (response && response.code === 200 && response.data && response.data.posts && response.data.posts.data) {
+      if (response && response.success && response.data && response.data.posts && response.data.posts.data) {
         return {
           posts: response.data.posts.data.map(transformPostData),
           pagination: response.data.posts.pagination,
@@ -345,6 +325,24 @@ export async function createPost(data) {
   }
 }
 
+// 创建草稿（服务端固定为草稿状态）
+export async function createDraft(data) {
+  try {
+    const response = await postApi.createDraft(data)
+    return {
+      success: response.success,
+      data: response.data,
+      message: response.message
+    }
+  } catch (error) {
+    console.error('创建草稿失败:', error)
+    return {
+      success: false,
+      message: error.response?.data?.message || '创建草稿失败'
+    }
+  }
+}
+
 // 获取用户笔记列表
 export async function getUserPosts(params = {}) {
   try {
@@ -405,6 +403,24 @@ export async function updatePost(postId, data) {
     return {
       success: false,
       message: error.response?.data?.message || '更新笔记失败'
+    }
+  }
+}
+
+// 更新草稿（服务端固定为草稿状态）
+export async function updateDraft(postId, data) {
+  try {
+    const response = await postApi.updateDraft(postId, data)
+    return {
+      success: response.success,
+      data: response.data,
+      message: response.message || '草稿保存成功'
+    }
+  } catch (error) {
+    console.error('更新草稿失败:', error)
+    return {
+      success: false,
+      message: error.response?.data?.message || '更新草稿失败'
     }
   }
 }

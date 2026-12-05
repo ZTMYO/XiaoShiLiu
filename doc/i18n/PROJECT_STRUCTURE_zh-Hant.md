@@ -63,7 +63,9 @@ express-project/
 ├── routes/                  # 路由定義
 ├── scripts/                 # 初始化、測試資料、違規詞檢測等腳本
 ├── utils/                   # 工具函數（JWT、上傳、通知、搜尋聯想索引、定時任務等）
-├── app.js                   # 應用程式入口
+├── tests/                   # 介面測試（node --test，直接測試 app.js）
+├── app.js                   # Express 應用宣告（中介軟體、路由）
+├── server.js                # 啟動入口（連接埠監聽、背景服務）
 ├── .env.example             # 環境變數範本
 ├── Dockerfile               # 鏡像建置
 └── package.json             # 依賴與腳本
@@ -76,7 +78,7 @@ express-project/
 | `auth.js` | `/api/auth` | 登入、註冊、權杖校驗 |
 | `users.js` | `/api/users` | 使用者資訊、資料統計、關注與粉絲、認證申請、修改密碼 |
 | `posts.js` | `/api/posts` | 筆記發佈、編輯、刪除、查詢 |
-| `comments.js` | `/api/comments` | 評論發佈、刪除、查詢 |
+| `comments.js` | `/api/comments` | 評論發佈、刪除、置頂、回覆查詢 |
 | `likes.js` | `/api/likes` | 筆記與評論按讚 |
 | `tags.js` | `/api/tags` | 標籤查詢與管理 |
 | `search.js` | `/api/search` | 筆記、使用者、標籤搜尋 |
@@ -160,7 +162,7 @@ express-project/
      請求攔截器注入 Authorization: Bearer <token>（後台頁面用 admin_token）
 Vite 開發伺服器 / Nginx（線上：靜態託管 + /api 反向代理到後端 3001 埠）
   ↓
-Express（app.js）
+Express（app.js，由 server.js 監聽連接埠）
   ├── cors
   ├── express.json / urlencoded（請求體上限 50MB）
   ├── 限流：/api 每 15 分鐘 500 次，/api/auth 每 5 分鐘 20 次，/api/upload 每 15 分鐘 60 次，/api/search/suggest 每分鐘 120 次

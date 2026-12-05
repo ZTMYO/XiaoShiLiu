@@ -136,7 +136,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { useAuthStore } from '@/stores/auth'
 import { useNavigationStore } from '@/stores/navigation'
-import { createPost, getPostDetail, updatePost, deletePost } from '@/api/posts'
+import { createPost, createDraft, getPostDetail, updatePost, updateDraft, deletePost } from '@/api/posts'
 import { getCategories } from '@/api/categories'
 import { useScrollLock } from '@/composables/useScrollLock'
 import { hasMentions, cleanMentions } from '@/utils/mentionParser'
@@ -626,8 +626,7 @@ const handlePublish = async () => {
         : {},
       tags: form.tags,
       category_id: form.category_id,
-      type: uploadType.value === 'image' ? 1 : 2, // 1: 图文, 2: 视频
-      status: 2 // 发布状态：2=待审核
+      type: uploadType.value === 'image' ? 1 : 2 // 1: 图文, 2: 视频
     }
 
 
@@ -874,8 +873,7 @@ const handleSaveDraft = async () => {
         : {},
       tags: form.tags || [],
       category_id: form.category_id || null,
-      type: uploadType.value === 'image' ? 1 : 2, // 1: 图文, 2: 视频
-      status: 1 // 草稿状态
+      type: uploadType.value === 'image' ? 1 : 2 // 1: 图文, 2: 视频
     }
 
     showMessage('正在保存草稿...', 'info')
@@ -883,10 +881,10 @@ const handleSaveDraft = async () => {
     let response
     if (isEditMode.value && currentDraftId.value) {
       // 更新现有草稿
-      response = await updatePost(currentDraftId.value, draftData)
+      response = await updateDraft(currentDraftId.value, draftData)
     } else {
       // 创建新草稿
-      response = await createPost(draftData)
+      response = await createDraft(draftData)
       if (response.success && response.data) {
         currentDraftId.value = response.data.id
         isEditMode.value = true

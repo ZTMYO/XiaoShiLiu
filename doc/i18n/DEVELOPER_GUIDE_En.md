@@ -110,7 +110,7 @@ In addition to names and images, the following locations are directly visible in
 
 The author and repository information at the head of source files (`@author`, `@github`), as well as the GitHub repository links in the documentation, README, and download page, should be replaced with your own information during secondary development:
 
-- The file header comments of `express-project/app.js`, `vue3-project/src/main.js`, and `vue3-project/vite.config.js`
+- The file header comments of `express-project/app.js`, `express-project/server.js`, `vue3-project/src/main.js`, and `vue3-project/vite.config.js`
 - The `GITHUB_URL` in `README.md`, `vue3-project/src/views/doc/index.vue`, and `vue3-project/src/views/download/index.vue`
 - The "original file" links pointing to the original repository in documents such as [OVERVIEW.md](OVERVIEW_En.md)
 

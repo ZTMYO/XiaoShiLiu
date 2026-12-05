@@ -31,7 +31,7 @@ import { ref } from 'vue'
 import CrudTable from '@/views/admin/components/CrudTable.vue'
 import FormModal from '@/views/admin/components/FormModal.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import apiConfig from '@/config/api.js'
+import { adminApi } from '@/api/index.js'
 import messageManager from '@/utils/messageManager'
 import { useConfirm } from './composables/useConfirm'
 
@@ -185,28 +185,12 @@ const userFormFields = [
 // 编辑表单字段（使用通用表单字段）
 const editFormFields = userFormFields.filter(field => field.key !== 'is_active')
 
-const getAuthHeaders = () => {
-  const headers = {
-    'Content-Type': 'application/json'
-  }
-  const adminToken = localStorage.getItem('admin_token')
-  if (adminToken) {
-    headers.Authorization = `Bearer ${adminToken}`
-  }
-  return headers
-}
-
 // 通用API请求处理函数
-const handleApiRequest = async (url, method, data = null, successMessage, errorMessage, closeModal = null) => {
+const handleApiRequest = async (apiCall, successMessage, errorMessage, closeModal = null) => {
   isSubmitting.value = true
   try {
-    const response = await fetch(url, {
-      method,
-      headers: getAuthHeaders(),
-      body: data ? JSON.stringify(data) : null
-    })
-    const result = await response.json()
-    if (result.code === 200) {
+    const result = await apiCall()
+    if (result.success) {
       messageManager.success(successMessage)
       if (closeModal) {
         closeModal.value = false
@@ -303,9 +287,7 @@ const handleEditSubmit = async (formData) => {
   delete payload.is_active
 
   await handleApiRequest(
-    `${apiConfig.baseURL}/admin/users/${currentUserId.value}`,
-    'PUT',
-    payload,
+    () => adminApi.updateUser(currentUserId.value, payload),
     '用户编辑成功',
     '编辑失败',
     editModalVisible
@@ -317,9 +299,7 @@ const handleConfirmDelete = async () => {
   if (!selectedItem.value) return
   
   await handleApiRequest(
-    `${apiConfig.baseURL}/admin/users/${selectedItem.value.id}`,
-    'DELETE',
-    null,
+    () => adminApi.deleteUser(selectedItem.value.id),
     '用户删除成功',
     '删除失败',
     showDeleteModal
@@ -332,9 +312,7 @@ const handleConfirmUnban = async () => {
   if (!currentBanInfo.value) return
   
   await handleApiRequest(
-    `${apiConfig.baseURL}/admin/users/${currentBanInfo.value.id}/unban`,
-    'POST',
-    null,
+    () => adminApi.unbanUser(currentBanInfo.value.id),
     '用户解封成功',
     '解封失败',
     showUnbanModal
@@ -346,9 +324,7 @@ const handleBanSubmit = async (formData) => {
   if (!currentUserId.value) return
 
   await handleApiRequest(
-    `${apiConfig.baseURL}/admin/users/${currentUserId.value}/ban`,
-    'POST',
-    { reason: formData.reason, end_time: calculateBanEndTime(formData.duration) },
+    () => adminApi.banUser(currentUserId.value, { reason: formData.reason, end_time: calculateBanEndTime(formData.duration) }),
     '用户封禁成功',
     '封禁失败',
     banModalVisible

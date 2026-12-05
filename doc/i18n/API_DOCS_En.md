@@ -26,6 +26,7 @@ All API interfaces return JSON format with the following structure:
 - `401`: Unauthorized, requires login
 - `403`: Forbidden access
 - `404`: Resource not found
+- `409`: Resource conflict (e.g. email or user ID already taken)
 - `500`: Internal server error
 
 ### Authentication Instructions
@@ -1362,7 +1363,8 @@ General parameters for interfaces that support pagination:
 | imageDescriptions | object | No | Map of image URL to description, written into post_images.description |
 | video | object | No | Video info object (for video notes) |
 | tags | array | No | Array of Tag Names (string array) |
-| status | int | No | Post status, 0=published (approved), 1=draft, 2=pending review, 3=review rejected (default 2) |
+
+> Post status is decided by the server: notes created here always enter pending review (`status=2`); any `status` in the request body is ignored. Use "Create a Draft" for drafts.
 
 **Video Object Structure**:
 | Parameter | Type | Required | Description |
@@ -1381,8 +1383,7 @@ General parameters for interfaces that support pagination:
     "https://example.com/image1.jpg",
     "https://example.com/image2.jpg"
   ],
-  "tags": ["Life", "Photography", "Share"],
-  "status": 0
+  "tags": ["Life", "Photography", "Share"]
 }
 ```
 
@@ -1397,8 +1398,34 @@ General parameters for interfaces that support pagination:
     "url": "https://video.example.com/video.mp4",
     "coverUrl": "https://img.example.com/video_cover.jpg"
   },
-  "tags": ["Life", "Video", "Share"],
-  "status": 0
+  "tags": ["Life", "Video", "Share"]
+}
+```
+
+### 4.1 Create a Draft
+**API Endpoint**: `POST /api/posts/drafts`
+**Authentication Required**: Yes
+
+**Description**: Same parameters as "Create a Note", but title, content and category may be empty. Any `status` in the request body is ignored; the note is always saved as a draft (`status=1`) and does not enter the review queue or write an audit record.
+
+**Request Example**:
+```json
+{
+  "title": "Unfinished draft",
+  "content": "",
+  "category_id": null,
+  "type": 1,
+  "images": [],
+  "tags": []
+}
+```
+
+**Response Example**:
+```json
+{
+  "code": 200,
+  "message": "Published successfully",
+  "data": { "id": 12 }
 }
 ```
 
@@ -1433,59 +1460,7 @@ General parameters for interfaces that support pagination:
 }
 ```
 
-### 7. Search Notes
-**API Endpoint**: `GET /api/posts/search`
-
-**Request Parameters**:
-| Parameter | Type | Required | Description |
-|------|------|------|------|
-| keyword | string | Yes | Search keyword (supports title and content search) |
-| page | int | No | Page number, default 1 |
-| limit | int | No | Number of items per page, default 20 |
-| category_id | int | No | Category ID filter |
-
-**Response Example**:
-
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": {
-    "posts": [
-      {
-        "id": 1,
-        "title": "Beautiful Scenery",
-        "content": "I took some beautiful scenery today",
-        "images": ["https://example.com/image1.jpg"],
-        "category": "Photography",
-        "tags": ["Scenery", "Photography"],
-        "like_count": 10,
-        "comment_count": 5,
-        "collection_count": 3,
-        "view_count": 100,
-        "isLiked": false,
-        "isCollected": false,
-        "created_at": "2025-08-30T00:00:00.000Z",
-        "user": {
-          "id": 1,
-          "user_id": "user001",
-          "nickname": "User 1",
-          "avatar": "https://example.com/avatar.jpg",
-          "verified": 0
-        }
-      }
-    ],
-    "pagination": {
-      "page": 1,
-      "limit": 20,
-      "total": 1,
-      "pages": 1
-    }
-  }
-}
-```
-
-### 8. Update Note
+### 7. Update Note
 **API Endpoint**: `PUT /api/posts/:id`
 **Authentication Required**: Yes
 
@@ -1504,7 +1479,8 @@ General parameters for interfaces that support pagination:
 | imageDescriptions | object | No | Map of image URL to description, written into post_images.description. If omitted, the existing description is kept |
 | video | object | No | Video info object (for video notes) |
 | tags | array | No | Array of Tag Names (string array) |
-| status | int | No | Post status, 0=published (approved), 1=draft, 2=pending review, 3=review rejected (default 2) |
+
+> Post status is decided by the server: updated notes return to pending review (`status=2`); any `status` in the request body is ignored. Use "Update a Draft" for drafts.
 
 **Video Object Structure**:
 | Parameter | Type | Required | Description |
@@ -1521,8 +1497,7 @@ General parameters for interfaces that support pagination:
   "images": [
     "https://example.com/new_image1.jpg"
   ],
-  "tags": ["Life", "Daily", "Share"],
-  "status": 0
+  "tags": ["Life", "Daily", "Share"]
 }
 ```
 
@@ -1541,7 +1516,27 @@ General parameters for interfaces that support pagination:
 }
 ```
 
-### 9. Delete Note
+### 7.1 Update a Draft
+**API Endpoint**: `PUT /api/posts/drafts/:id`
+**Authentication Required**: Yes
+
+**Path Parameters**:
+| Parameter | Type | Required | Description |
+|------|------|------|------|
+| id | int | Yes | Note ID |
+
+**Description**: Same parameters as "Update Note", but title, content and category may be empty. Any `status` in the request body is ignored; the note always stays a draft (`status=1`).
+
+**Response Example**:
+```json
+{
+  "code": 200,
+  "message": "Updated successfully",
+  "data": { "id": 12 }
+}
+```
+
+### 8. Delete Note
 **API Endpoint**: `DELETE /api/posts/:id`
 **Authentication Required**: Yes
 
@@ -1558,7 +1553,7 @@ General parameters for interfaces that support pagination:
 }
 ```
 
-### 10. Cancel Collecting Note
+### 9. Cancel Collecting Note
 **API Endpoint**: `DELETE /api/posts/:id/collect`
 **Authentication Required**: Yes
 
@@ -1575,7 +1570,7 @@ General parameters for interfaces that support pagination:
 }
 ```
 
-### 11. Get Draft List
+### 10. Get Draft List
 **API Endpoint**: `GET /api/posts/drafts`
 **Authentication Required**: Yes
 
@@ -1654,11 +1649,12 @@ General parameters for interfaces that support pagination:
         "parent_id": null,
         "created_at": "2025-08-30T00:00:00.000Z",
         "reply_count": 2,
+        "images": [],
         "liked": false
       },
       {
         "id": 2,
-        "content": "<p><a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@User 1</a>&nbsp;Your work is really great!</p>",
+        "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@User 1</a> Your work is really great!",
         "user_id": 2,
         "nickname": "User 2",
         "user_avatar": "https://img.example.com/avatar2.jpg",
@@ -1669,6 +1665,7 @@ General parameters for interfaces that support pagination:
         "parent_id": null,
         "created_at": "2025-08-30T01:00:00.000Z",
         "reply_count": 0,
+        "images": ["https://img.example.com/comment2.jpg"],
         "liked": false
       }
     ],
@@ -1684,23 +1681,21 @@ General parameters for interfaces that support pagination:
 
 **Description**:
 - The `content` field may contain HTML-formatted @user mentions
-- The frontend needs to correctly render HTML content to display @user links
+- The `images` field is an array of comment image URLs (from the `comment_images` table); empty array when there are no images
+- The frontend needs to correctly render HTML content to display @user links, and render the `images` grid separately
 - @user links contain `href`, `data-user-id`, `class` attributes for frontend processing
 
 ### 2. Create Comment
-**API Endpoint**: `POST /api/posts/:id/comments`
+**API Endpoint**: `POST /api/comments`
 **Authentication Required**: Yes
-
-**Path Parameters**:
-| Parameter | Type | Required | Description |
-|------|------|------|------|
-| id | int | Yes | Record ID |
 
 **Request Parameters**:
 | Parameter | Type | Required | Description |
 |------|------|------|------|
-| content | string | Yes | Comment content (supports HTML format with @functionality) |
+| post_id | int | Yes | Post ID |
+| content | string | No | Comment content (supports HTML format with @functionality); either `content` or `images` must be non-empty |
 | parent_id | int | No | Parent comment ID (used when replying to a comment) |
+| images | string[] | No | Array of comment image URLs (consistent with notes: only non-empty strings are kept, no protocol/count validation) |
 
 **@Functionality Description**:
 - Comment content supports @user functionality
@@ -1711,16 +1706,20 @@ General parameters for interfaces that support pagination:
 **Request Example**:
 ```json
 {
+  "post_id": 1,
   "content": "This is a normal comment",
-  "parent_id": null
+  "parent_id": null,
+  "images": ["https://img.example.com/comment1.jpg"]
 }
 ```
 
 **Request Example with @User Mention**:
 ```json
 {
-  "content": "<p><a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@User 1</a>&nbsp;Your work is really great!</p>",
-  "parent_id": null
+  "post_id": 1,
+  "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@User 1</a> Your work is really great!",
+  "parent_id": null,
+  "images": ["https://img.example.com/comment1.jpg"]
 }
 ```
 
@@ -1731,13 +1730,18 @@ General parameters for interfaces that support pagination:
   "message": "Comment created successfully",
   "data": {
     "id": 1,
-    "content": "<p><a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@User 1</a>&nbsp;Your work is really great!</p>",
+    "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@User 1</a> Your work is really great!",
     "user_id": 1,
     "parent_id": null,
+    "images": ["https://img.example.com/comment1.jpg"],
     "created_at": "2025-08-30T00:00:00.000Z"
   }
 }
 ```
+
+**Description**:
+- `images` in the response is the filtered array actually written to the `comment_images` table, identical to what the request passed; empty array when there are no images
+- For image-only comments (`content` is an empty string), `images` is non-empty and `content` is returned as an empty string
 
 **@Functionality Processing Description**:
 - When a comment contains @user tags, the system automatically:
@@ -1767,7 +1771,7 @@ General parameters for interfaces that support pagination:
   "code": 200,
   "message": "success",
   "data": {
-    "replies": [
+    "comments": [
       {
         "id": 2,
         "content": "This is a reply",
@@ -1777,6 +1781,7 @@ General parameters for interfaces that support pagination:
         "verified": 0,
         "parent_id": 1,
         "created_at": "2025-08-30T01:00:00.000Z",
+        "images": ["https://img.example.com/reply1.jpg"],
         "liked": false
       }
     ],
@@ -1789,6 +1794,10 @@ General parameters for interfaces that support pagination:
   }
 }
 ```
+
+**Description**:
+- The list field name is `comments`, consistent with `GET /api/posts/:id/comments`
+- `images` is an array of reply image URLs (from the `comment_images` table); empty array when there are no images
 
 ### 4. Delete Comment
 **API Endpoint**: `DELETE /api/comments/:id`
@@ -2159,18 +2168,18 @@ The notification system supports the following types:
 **Request Parameters**:
 - Use `multipart/form-data` format
 - File field name: `file`
-- Supported formats: jpg, jpeg, png, webp
+- Supported formats: jpg, jpeg, png, gif, webp
 - File size limit: 10MB
 
 **Response Example**:
 ```json
 {
   "code": 200,
-  "message": "Image upload successful",
+  "message": "Upload successful",
   "data": {
-    "Original Name": "image.jpg",
-    "Size": 1024000,
-    "URL": "https://img.example.com/1640995200000_image.jpg"
+    "originalname": "image.jpg",
+    "size": 1024000,
+    "url": "https://img.example.com/1640995200000_image.jpg"
   }
 }
 ```
@@ -2183,28 +2192,36 @@ The notification system supports the following types:
 - Use `multipart/form-data` format
 - File field name: `files`
 - Up to 9 files supported
-- Supported formats: jpg, jpeg, png, webp
+- Supported formats: jpg, jpeg, png, gif, webp
 - Single file size limit: 10MB
 
 **Response Example**:
 ```json
 {
   "code": 200,
-  "message": "File upload successful",
-  "data": [
-    {
-      "originalname": "image1.jpg",
-      "size": 1024000,
-      "url": "https://img.example.com/1640995200000_image1.jpg"
-    },
-    {
-      "originalname": "image2.jpg",
-      "size": 2048000,
-      "url": "https://img.example.com/1640995200001_image2.jpg"
-    }
-  ]
+  "message": "All images uploaded successfully",
+  "data": {
+    "uploaded": [
+      {
+        "originalname": "image1.jpg",
+        "size": 1024000,
+        "url": "https://img.example.com/1640995200000_image1.jpg"
+      },
+      {
+        "originalname": "image2.jpg",
+        "size": 2048000,
+        "url": "https://img.example.com/1640995200001_image2.jpg"
+      }
+    ],
+    "errors": [],
+    "total": 2,
+    "successCount": 2,
+    "errorCount": 0
+  }
 }
 ```
+
+> When some files fail, the response still uses `code: 200` and lists the failures in `data.errors`; when all files fail or no file is received, `code: 400` is returned.
 
 ### 3. Single Video Upload
 **API Endpoint**: `POST /api/upload/video`
@@ -2983,6 +3000,7 @@ Administrator interfaces use JWT authentication:
 | post_title | string | Post title |
 | parent_id | int | Parent comment ID, nullable |
 | created_at | datetime | Comment time |
+| images | string[] | Array of comment image URLs (from the `comment_images` table); empty array when there are no images |
 | diagnosis | object | Real-time violation diagnosis, present only when hits occur: `content` holds the matched sensitive word, `words` holds all matched sensitive words (used to highlight the preview) |
 
 #### 7.8 Get Comment Audit Statistics
@@ -3396,27 +3414,7 @@ Administrator interfaces use JWT authentication:
 
 ### 15. Administrator Management
 
-#### 15.1 Test Interface
-**API Endpoint**: `GET /api/admin/test-users`
-**Authentication Required**: Yes
-
-**Description**: Temporary test interface, used for checking user data
-
-**Response Example**:
-```json
-{
-  "code": 200,
-  "data": [
-    {
-      "id": 1,
-      "user_id": "user001",
-      "nickname": "User 1"
-    }
-  ]
-}
-```
-
-#### 15.2 Get Admin List
+#### 15.1 Get Admin List
 **API Endpoint**: `GET /api/admin/admins`
 **Authentication Required**: Yes
 
@@ -3429,7 +3427,7 @@ Administrator interfaces use JWT authentication:
 | sortField | string | No | Sorting field (username, created_at) |
 | sortOrder | string | No | Sorting direction (ASC, DESC) |
 
-#### 15.3 Create Admin
+#### 15.2 Create Admin
 **API Endpoint**: `POST /api/admin/admins`
 **Authentication Required**: Yes
 
@@ -3439,23 +3437,23 @@ Administrator interfaces use JWT authentication:
 | username | string | Yes | Admin username |
 | password | string | Yes | Admin password (stored with SHA2 hash) |
 
-#### 15.4 Update Admin
+#### 15.3 Update Admin
 **API Endpoint**: `PUT /api/admin/admins/:id`
 **Authentication Required**: Yes
 
 **Description**: Pass the `password` field to reset the admin password (stored with SHA2 hash)
 
-#### 15.5 Delete Admin
+#### 15.4 Delete Admin
 **API Endpoint**: `DELETE /api/admin/admins/:id`
 **Authentication Required**: Yes
 
-#### 15.6 Bulk Delete Admins
+#### 15.5 Bulk Delete Admins
 **API Endpoint**: `DELETE /api/admin/admins`
 **Authentication Required**: Yes
 
 **Description**: Request body is `{ "ids": [...] }`
 
-#### 15.7 Get Single Admin
+#### 15.6 Get Single Admin
 **API Endpoint**: `GET /api/admin/admins/:id`
 **Authentication Required**: Yes
 

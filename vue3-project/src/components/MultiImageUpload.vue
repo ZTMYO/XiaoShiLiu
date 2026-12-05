@@ -47,7 +47,7 @@
     <div class="upload-tips">
       <p>• 最多上传{{ maxImages }}张图片</p>
       <p>• 支持 JPG、PNG、GIF 格式</p>
-      <p>• 单张图片不超过5MB</p>
+      <p>• 单张图片不超过{{ formatFileSize(apiConfig.upload.image.maxFileSize) }}</p>
       <p class="drag-tip">• <span class="desktop-tip">拖拽图片可调整顺序</span><span class="mobile-tip">长按图片可拖拽排序</span></p>
     </div>
 

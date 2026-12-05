@@ -117,6 +117,7 @@ import SvgIcon from '@/components/SvgIcon.vue'
 import MessageToast from '@/components/MessageToast.vue'
 import CaptchaModal from '@/components/modals/CaptchaModal.vue'
 import { useUserStore } from '@/stores/user.js'
+import { authApi } from '@/api/index.js'
 import { useScrollLock } from '@/composables/useScrollLock'
 import { getDefaultAvatar } from '@/utils/imageUtils'
 
@@ -212,11 +213,10 @@ const validateUserId = async () => {
   // 注册模式下检查用户ID是否已存在
   if (!isLoginMode.value) {
     try {
-      const response = await fetch(`/api/auth/check-user-id?user_id=${encodeURIComponent(formData.user_id)}`)
-      const result = await response.json()
+      const result = await authApi.checkUserId(formData.user_id)
 
-      if (result.code === 200) {
-        if (!result.data.isUnique) {
+      if (result.success) {
+        if (!result.data?.isUnique) {
           errors.user_id = '小石榴号已存在'
           return
         }
@@ -293,9 +293,8 @@ const clearError = (field) => {
 const getCaptcha = async () => {
   isLoadingCaptcha.value = true
   try {
-    const response = await fetch('/api/auth/captcha')
-    const result = await response.json()
-    if (result.code === 200) {
+    const result = await authApi.getCaptcha()
+    if (result.success && result.data) {
       captchaId.value = result.data.captchaId
       captchaSvg.value = result.data.captchaSvg
     }
@@ -563,9 +562,8 @@ const openResetPassword = () => {
 // 获取邮件功能配置
 const fetchEmailConfig = async () => {
   try {
-    const response = await fetch('/api/auth/email-config')
-    const result = await response.json()
-    if (result.code === 200) {
+    const result = await authApi.getEmailConfig()
+    if (result.success && result.data) {
       emailEnabled.value = result.data.emailEnabled
     }
   } catch (error) {

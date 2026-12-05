@@ -26,6 +26,7 @@
 - `401`: 未授權，需要登錄
 - `403`: 禁止訪問
 - `404`: 資源不存在
+- `409`: 資源衝突（如郵箱、用戶ID已被佔用）
 - `500`: 伺服器內部錯誤
 
 ### 認證說明
@@ -1361,7 +1362,8 @@ Authorization: Bearer <access_token>
 | imageDescriptions | object | 否 | 圖片描述映射，形如 `{"圖片URL": "描述"}`，寫入 post_images.description |
 | video | object | 否 | 視頻資訊物件（視頻筆記使用） |
 | tags | array | 否 | 標籤名稱陣列（字串陣列） |
-| status | int | 否 | 筆記狀態，0=發布（審核通過），1=草稿，2=待審核（預設2），3=未過審 |
+
+> 筆記狀態由服務端決定：此介面建立的筆記固定為待審核（`status=2`），請求體中的 `status` 會被忽略；草稿請使用「建立草稿」介面。
 
 **video物件結構**:
 | 參數 | 類型 | 必填 | 說明 |
@@ -1380,8 +1382,7 @@ Authorization: Bearer <access_token>
     "https://example.com/image1.jpg",
     "https://example.com/image2.jpg"
   ],
-  "tags": ["生活", "攝影", "分享"],
-  "status": 0
+  "tags": ["生活", "攝影", "分享"]
 }
 ```
 
@@ -1396,8 +1397,34 @@ Authorization: Bearer <access_token>
     "url": "https://video.example.com/video.mp4",
     "coverUrl": "https://img.example.com/video_cover.jpg"
   },
-  "tags": ["生活", "視頻", "分享"],
-  "status": 0
+  "tags": ["生活", "視頻", "分享"]
+}
+```
+
+### 4.1 建立草稿
+**接口地址**: `POST /api/posts/drafts`
+**需要認證**: 是
+
+**說明**: 請求參數與「建立筆記」相同，但標題、內容、分類都可以為空；`status` 會被忽略，建立的筆記固定為草稿（`status=1`），不進入審核佇列、不寫 audit 記錄。
+
+**請求示例**:
+```json
+{
+  "title": "未完成的草稿",
+  "content": "",
+  "category_id": null,
+  "type": 1,
+  "images": [],
+  "tags": []
+}
+```
+
+**響應示例**:
+```json
+{
+  "code": 200,
+  "message": "發布成功",
+  "data": { "id": 12 }
 }
 ```
 
@@ -1432,58 +1459,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 7. 搜尋筆記
-**接口地址**: `GET /api/posts/search`
-
-**請求參數**:
-| 參數 | 類型 | 必填 | 說明 |
-|------|------|------|------|
-| keyword | string | 是 | 搜尋關鍵詞（支持標題和內容搜尋） |
-| page | int | 否 | 頁碼，預設1 |
-| limit | int | 否 | 每頁數量，預設20 |
-| category_id | int | 否 | 分類ID篩選 |
-
-**響應示例**:
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": {
-    "posts": [
-      {
-        "id": 1,
-        "title": "美麗的風景",
-        "content": "今天拍到了很美的風景",
-        "images": ["https://example.com/image1.jpg"],
-        "category": "photography",
-        "tags": ["風景", "攝影"],
-        "like_count": 10,
-        "comment_count": 5,
-        "collection_count": 3,
-        "view_count": 100,
-        "isLiked": false,
-        "isCollected": false,
-        "created_at": "2025-08-30T00:00:00.000Z",
-        "user": {
-          "id": 1,
-          "user_id": "user001",
-          "nickname": "用戶1",
-          "avatar": "https://example.com/avatar.jpg",
-          "verified": 0
-        }
-      }
-    ],
-    "pagination": {
-      "page": 1,
-      "limit": 20,
-      "total": 1,
-      "pages": 1
-    }
-  }
-}
-```
-
-### 8. 更新筆記
+### 7. 更新筆記
 **接口地址**: `PUT /api/posts/:id`
 **需要認證**: 是
 
@@ -1502,7 +1478,8 @@ Authorization: Bearer <access_token>
 | imageDescriptions | object | 否 | 圖片描述映射，形如 `{"圖片URL": "描述"}`，寫入 post_images.description。不傳時沿用資料庫中既有的描述 |
 | video | object | 否 | 視頻資訊物件（視頻筆記使用） |
 | tags | array | 否 | 標籤名稱陣列（字串陣列） |
-| status | int | 否 | 筆記狀態，0=發布（審核通過），1=草稿，2=待審核（預設2），3=未過審 |
+
+> 筆記狀態由服務端決定：此介面更新後的筆記固定回到待審核（`status=2`），請求體中的 `status` 會被忽略；草稿請使用「更新草稿」介面。
 
 **video物件結構**:
 | 參數 | 類型 | 必填 | 說明 |
@@ -1519,8 +1496,7 @@ Authorization: Bearer <access_token>
   "images": [
     "https://example.com/new_image1.jpg"
   ],
-  "tags": ["生活", "日常", "分享"],
-  "status": 0
+  "tags": ["生活", "日常", "分享"]
 }
 ```
 
@@ -1539,7 +1515,27 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 9. 刪除筆記
+### 7.1 更新草稿
+**接口地址**: `PUT /api/posts/drafts/:id`
+**需要認證**: 是
+
+**路徑參數**:
+| 參數 | 類型 | 必填 | 說明 |
+|------|------|------|------|
+| id | int | 是 | 筆記ID |
+
+**說明**: 請求參數與「更新筆記」相同，但標題、內容、分類都可以為空；`status` 會被忽略，筆記固定保持草稿狀態（`status=1`）。
+
+**響應示例**:
+```json
+{
+  "code": 200,
+  "message": "更新成功",
+  "data": { "id": 12 }
+}
+```
+
+### 8. 刪除筆記
 **接口地址**: `DELETE /api/posts/:id`
 **需要認證**: 是
 
@@ -1556,7 +1552,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 10. 取消收藏筆記
+### 9. 取消收藏筆記
 **接口地址**: `DELETE /api/posts/:id/collect`
 **需要認證**: 是
 
@@ -1573,7 +1569,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 11. 取得草稿列表
+### 10. 取得草稿列表
 **接口地址**: `GET /api/posts/drafts`
 **需要認證**: 是
 
@@ -1652,11 +1648,12 @@ Authorization: Bearer <access_token>
         "parent_id": null,
         "created_at": "2025-08-30T00:00:00.000Z",
         "reply_count": 2,
+        "images": [],
         "liked": false
       },
       {
         "id": 2,
-        "content": "<p><a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用戶1</a>&nbsp;你的作品真的很棒！</p>",
+        "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用戶1</a> 你的作品真的很棒！",
         "user_id": 2,
         "nickname": "用戶2",
         "user_avatar": "https://img.example.com/avatar2.jpg",
@@ -1667,6 +1664,7 @@ Authorization: Bearer <access_token>
         "parent_id": null,
         "created_at": "2025-08-30T01:00:00.000Z",
         "reply_count": 0,
+        "images": ["https://img.example.com/comment2.jpg"],
         "liked": false
       }
     ],
@@ -1682,23 +1680,21 @@ Authorization: Bearer <access_token>
 
 **說明**:
 - `content` 欄位可能包含HTML格式的@用戶標籤
-- 前端需要正確渲染HTML內容以顯示@用戶連結
+- `images` 欄位為評論圖片 URL 陣列（來自 `comment_images` 表），無圖片時為空陣列
+- 前端需要正確渲染HTML內容以顯示@用戶連結，並獨立渲染 `images` 圖片網格
 - @用戶連結包含 `href`、`data-user-id`、`class` 等屬性用於前端處理
 
 ### 2. 創建評論
-**接口地址**: `POST /api/posts/:id/comments`
+**接口地址**: `POST /api/comments`
 **需要認證**: 是
-
-**路徑參數**:
-| 參數 | 類型 | 必填 | 說明 |
-|------|------|------|------|
-| id | int | 是 | 記錄ID |
 
 **請求參數**:
 | 參數 | 類型 | 必填 | 說明 |
 |------|------|------|------|
-| content | string | 是 | 評論內容（支持@功能的HTML格式） |
+| post_id | int | 是 | 筆記ID |
+| content | string | 否 | 評論內容（支持@功能的HTML格式），與 images 至少一項非空 |
 | parent_id | int | 否 | 父評論ID（回覆評論時使用） |
+| images | string[] | 否 | 評論圖片 URL 陣列（與筆記一致，僅收非空字串，不做協議/數量校驗） |
 
 **@功能說明**:
 - 評論內容支持@用戶功能
@@ -1710,16 +1706,20 @@ Authorization: Bearer <access_token>
 
 ```json
 {
+  "post_id": 1,
   "content": "這是一條普通評論",
-  "parent_id": null
+  "parent_id": null,
+  "images": ["https://img.example.com/comment1.jpg"]
 }
 ```
 
 **包含@用戶的請求示例**:
 ```json
 {
-  "content": "<p><a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用戶1</a>&nbsp;你的作品真的很棒！</p>",
-  "parent_id": null
+  "post_id": 1,
+  "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用戶1</a> 你的作品真的很棒！",
+  "parent_id": null,
+  "images": ["https://img.example.com/comment1.jpg"]
 }
 ```
 
@@ -1730,13 +1730,18 @@ Authorization: Bearer <access_token>
   "message": "評論創建成功",
   "data": {
     "id": 1,
-    "content": "<p><a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用戶1</a>&nbsp;你的作品真的很棒！</p>",
+    "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用戶1</a> 你的作品真的很棒！",
     "user_id": 1,
     "parent_id": null,
+    "images": ["https://img.example.com/comment1.jpg"],
     "created_at": "2025-08-30T00:00:00.000Z"
   }
 }
 ```
+
+**說明**:
+- 響應中的 `images` 為過濾後實際寫入 `comment_images` 表的圖片 URL 陣列，與請求傳入的一致；沒有圖片時為空陣列
+- 純圖片評論（`content` 為空字串）時 `images` 非空，`content` 返回空字串
 
 **@功能處理說明**:
 - 當評論包含@用戶標籤時，系統會自動：
@@ -1766,7 +1771,7 @@ Authorization: Bearer <access_token>
   "code": 200,
   "message": "success",
   "data": {
-    "replies": [
+    "comments": [
       {
         "id": 2,
         "content": "這是一條回覆",
@@ -1776,6 +1781,7 @@ Authorization: Bearer <access_token>
         "verified": 0,
         "parent_id": 1,
         "created_at": "2025-08-30T01:00:00.000Z",
+        "images": ["https://img.example.com/reply1.jpg"],
         "liked": false
       }
     ],
@@ -1788,6 +1794,10 @@ Authorization: Bearer <access_token>
   }
 }
 ```
+
+**說明**:
+- 列表欄位名為 `comments`，與 `GET /api/posts/:id/comments` 保持一致
+- `images` 為回覆圖片 URL 陣列（來自 `comment_images` 表），無圖片時為空陣列
 
 ### 4. 刪除評論
 **接口地址**: `DELETE /api/comments/:id`
@@ -2159,14 +2169,14 @@ Authorization: Bearer <access_token>
 **請求參數**:
 - 使用 `multipart/form-data` 格式
 - 文件字段名: `file`
-- 支持格式: jpg, jpeg, png, webp
+- 支持格式: jpg, jpeg, png, gif, webp
 - 文件大小限制: 10MB
 
 **響應示例**:
 ```json
 {
   "code": 200,
-  "message": "圖片上傳成功",
+  "message": "上傳成功",
   "data": {
     "originalname": "image.jpg",
     "size": 1024000,
@@ -2183,28 +2193,36 @@ Authorization: Bearer <access_token>
 - 使用 `multipart/form-data` 格式
 - 文件欄位名: `files`
 - 最多支持9個文件
-- 支持格式: jpg, jpeg, png, webp
+- 支持格式: jpg, jpeg, png, gif, webp
 - 單文件大小限制: 10MB
 
 **響應示例**:
 ```json
 {
   "code": 200,
-  "message": "文件上傳成功",
-  "data": [
-    {
-      "originalname": "image1.jpg",
-      "size": 1024000,
-      "url": "https://img.example.com/1640995200000_image1.jpg"
-    },
-    {
-      "originalname": "image2.jpg",
-      "size": 2048000,
-      "url": "https://img.example.com/1640995200001_image2.jpg"
-    }
-  ]
+  "message": "所有圖片上傳成功",
+  "data": {
+    "uploaded": [
+      {
+        "originalname": "image1.jpg",
+        "size": 1024000,
+        "url": "https://img.example.com/1640995200000_image1.jpg"
+      },
+      {
+        "originalname": "image2.jpg",
+        "size": 2048000,
+        "url": "https://img.example.com/1640995200001_image2.jpg"
+      }
+    ],
+    "errors": [],
+    "total": 2,
+    "successCount": 2,
+    "errorCount": 0
+  }
 }
 ```
+
+> 部分文件上傳失敗時仍返回 `code: 200`，失敗明細見 `data.errors`；全部失敗或未收到文件時返回 `code: 400`。
 
 ### 3. 單視頻上傳
 **接口地址**: `POST /api/upload/video`
@@ -2982,6 +3000,7 @@ Authorization: Bearer <access_token>
 | post_title | string | 所屬筆記標題 |
 | parent_id | int | 父評論ID，可為空 |
 | created_at | datetime | 評論時間 |
+| images | string[] | 評論圖片 URL 陣列（來自 `comment_images` 表），無圖片時為空陣列 |
 | diagnosis | object | 違規診斷結果，僅命中時存在：`content` 為命中的違規詞，`words` 為命中的全部違規詞數組（用於預覽高亮） |
 
 #### 7.8 獲取評論審核統計
@@ -3394,27 +3413,7 @@ Authorization: Bearer <access_token>
 
 ### 15. 管理員管理
 
-#### 15.1 測試接口
-**接口地址**: `GET /api/admin/test-users`
-**需要認證**: 是
-
-**說明**: 臨時測試接口，用於檢查用戶數據
-
-**響應示例**:
-```json
-{
-  "code": 200,
-  "data": [
-    {
-      "id": 1,
-      "user_id": "user001",
-      "nickname": "用戶1"
-    }
-  ]
-}
-```
-
-#### 15.2 獲取管理員清單
+#### 15.1 獲取管理員清單
 **接口地址**: `GET /api/admin/admins`
 **需要認證**: 是
 
@@ -3427,7 +3426,7 @@ Authorization: Bearer <access_token>
 | sortField | string | 否 | 排序字段（username, created_at） |
 | sortOrder | string | 否 | 排序方向（ASC, DESC） |
 
-#### 15.3 創建管理員
+#### 15.2 創建管理員
 **接口地址**: `POST /api/admin/admins`
 **需要認證**: 是
 
@@ -3437,23 +3436,23 @@ Authorization: Bearer <access_token>
 | username | string | 是 | 管理員用戶名 |
 | password | string | 是 | 管理員密碼（SHA2 加密存儲） |
 
-#### 15.4 更新管理員
+#### 15.3 更新管理員
 **接口地址**: `PUT /api/admin/admins/:id`
 **需要認證**: 是
 
 **說明**: 傳 `password` 字段可重置管理員密碼（SHA2 加密存儲）
 
-#### 15.5 刪除管理員
+#### 15.4 刪除管理員
 **接口地址**: `DELETE /api/admin/admins/:id`
 **需要認證**: 是
 
-#### 15.6 批量刪除管理員
+#### 15.5 批量刪除管理員
 **接口地址**: `DELETE /api/admin/admins`
 **需要認證**: 是
 
 **說明**: 請求體為 `{ "ids": [...] }`
 
-#### 15.7 獲取單個管理員
+#### 15.6 獲取單個管理員
 **接口地址**: `GET /api/admin/admins/:id`
 **需要認證**: 是
 

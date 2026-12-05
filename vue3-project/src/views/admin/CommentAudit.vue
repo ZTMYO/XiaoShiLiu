@@ -36,7 +36,7 @@ import CrudTable from './components/CrudTable.vue'
 import DetailCard from '@/components/DetailCard.vue'
 import MessageToast from '@/components/MessageToast.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import { apiConfig } from '@/config/api'
+import { adminApi } from '@/api/index.js'
 import { useCommentStore } from '@/stores/comment'
 import { useCommentLikeStore } from '@/stores/commentLike'
 import { formatTime } from '@/utils/timeFormat'
@@ -69,19 +69,6 @@ const showMessage = (message, type = 'success') => {
 
 const handleToastClose = () => {
   showToast.value = false
-}
-
-const getAuthHeaders = () => {
-  const headers = {
-    'Content-Type': 'application/json'
-  }
-
-  const token = localStorage.getItem('admin_token')
-  if (token) {
-    headers.Authorization = `Bearer ${token}`
-  }
-
-  return headers
 }
 
 const columns = [
@@ -120,12 +107,10 @@ const customActions = [
 const handleCustomAction = async ({ action, item }) => {
   try {
     if (action === 'approve' || action === 'reject') {
-      const response = await fetch(`${apiConfig.baseURL}/admin/comments-audit/${item.id}/${action}`, {
-        method: 'PUT',
-        headers: getAuthHeaders()
-      })
-      const result = await response.json()
-      if (result.code === 200) {
+      const result = action === 'approve'
+        ? await adminApi.approveCommentAudit(item.id)
+        : await adminApi.rejectCommentAudit(item.id)
+      if (result.success) {
         showMessage(action === 'approve' ? '审核通过成功' : '审核拒绝成功')
         location.reload()
       } else {
@@ -143,12 +128,8 @@ const handleCustomAction = async ({ action, item }) => {
 
 const handleConfirmDelete = async () => {
   try {
-    const response = await fetch(`${apiConfig.baseURL}/admin/comments/${selectedItem.value.id}`, {
-      method: 'DELETE',
-      headers: getAuthHeaders()
-    })
-    const result = await response.json()
-    if (result.code === 200) {
+    const result = await adminApi.deleteComment(selectedItem.value.id)
+    if (result.success) {
       showMessage('删除成功')
       location.reload()
     } else {
@@ -165,11 +146,8 @@ const handleConfirmDelete = async () => {
 
 // 按ID取单条评论（含用户信息）
 const fetchCommentRow = async (id) => {
-  const response = await fetch(`${apiConfig.baseURL}/admin/comments?id=${id}`, {
-    headers: getAuthHeaders()
-  })
-  const result = await response.json()
-  if (result.code !== 200) return null
+  const result = await adminApi.getCommentRowById(id)
+  if (!result.success) return null
   return result.data?.data?.[0] || null
 }
 
@@ -207,11 +185,8 @@ const openPreview = async (item, event) => {
       y: event?.clientY || 0
     }
 
-    const postResponse = await fetch(`${apiConfig.baseURL}/admin/posts/${item.post_id}`, {
-      headers: getAuthHeaders()
-    })
-    const postResult = await postResponse.json()
-    if (postResult.code !== 200) {
+    const postResult = await adminApi.getPostDetail(item.post_id)
+    if (!postResult.success) {
       showMessage('获取笔记详情失败: ' + postResult.message, 'error')
       return
     }
