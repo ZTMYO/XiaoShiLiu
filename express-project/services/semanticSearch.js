@@ -310,6 +310,22 @@ function queryTokens(query) {
   return String(query || '').split(/[\s,，、]+/).map(item => item.trim()).filter(Boolean);
 }
 
+/** 长度相同、只差一个字的窗口，用于“加油站/汽油站”这类单字变体 */
+function hasOneCharVariant(source, query) {
+  if (query.length < 3 || source.length < query.length) return false
+  for (let start = 0; start <= source.length - query.length; start++) {
+    let diff = 0
+    for (let offset = 0; offset < query.length; offset++) {
+      if (source[start + offset] !== query[offset]) {
+        diff++
+        if (diff > 1) break
+      }
+    }
+    if (diff <= 1) return true
+  }
+  return false
+}
+
 /** 标题、标签、正文是否在字面上包含查询（多词查询要求每个词都出现） */
 function includesQuery(text, query) {
   const source = normalize(text);
@@ -346,12 +362,12 @@ async function fetchExactPostIds(query, type, limit) {
   return rows.map(row => String(row.id));
 }
 
-/** 文字类图片不作为视觉主体召回，避免把文字卡片里的装饰色块当成真实场景 */
+/** 文字类图片不作为视觉主体召回；插画海报、信息图仍然属于可检索的图片内容 */
 function isTextImageDescription(description) {
   const text = String(description || '');
   if (text.startsWith('[文字配图]')) return true;
   const type = text.match(/图像类型\s*[：:]\s*([^\n\r]+)/)?.[1] || '';
-  return /文字|排版|海报|表情包|便签|卡片|聊天界面/.test(type);
+  return /文字排版|纯文字|文字图|表情包|便签|聊天界面/.test(type);
 }
 
 /** 取图片描述“主体：”整行；视觉属性可能写在人物后面的逗号里 */
@@ -363,14 +379,11 @@ function imageSubjectText(description) {
   return normalize(line);
 }
 
-/** 图片补召回只看主体第一段和内嵌文字；拼图后半段的背景场景不参与 */
-function imageTextForMatch(description) {
-  if (isTextImageDescription(description)) return '';
+/** 拼接/多图类描述只认第一主体，避免把另一张子图的背景算到当前笔记 */
+function isCompositeImageDescription(description) {
   const text = String(description || '');
-  const subject = text.match(/主体\s*[：:]\s*([^\n\r]+)/)?.[1] || '';
-  const primary = subject.split(/[；;]/)[0];
-  const embedded = text.match(/图片内嵌文字\s*[：:]\s*([^\n\r]+)/)?.[1] || '';
-  return normalize(`${primary} ${embedded}`);
+  const type = text.match(/图像类型\s*[：:]\s*([^\n\r]+)/)?.[1] || '';
+  return /拼接|拼图|拼贴|合成图|上半部分|下半部分|左右部分|多图|四宫格|九宫格|对比图/.test(`${type} ${text}`);
 }
 
 function visualTermsForQuery(query) {
@@ -408,24 +421,6 @@ function matchesGender(post, query) {
   return wanted === 'male' ? genders.male : genders.female;
 }
 
-/**
- * 图片主体是否命中查询对应的具体视觉属性。
- * 只按明确属性词匹配，不做单字放行。
- */
-function imagePrimaryMatches(query, descriptions) {
-  const full = normalize(query);
-  const terms = visualTermsForQuery(query);
-  if (!full || !terms.length) return false;
-
-  for (const description of descriptions || []) {
-    const subject = imageSubjectText(description);
-    if (!subject) continue;
-    if (subject.includes(full)) return true;
-    if (terms.some(term => subject.includes(term))) return true;
-  }
-  return false;
-}
-
 function subjectQueryTerms(query) {
   const full = normalize(query);
   if (!full) return [];
@@ -437,61 +432,71 @@ function subjectQueryTerms(query) {
   return terms;
 }
 
-function imageSubjectLooseMatch(query, descriptions) {
-  const terms = subjectQueryTerms(query);
-  if (!terms.length) return false;
+/**
+ * 图片字段加权：主体首句 > 内嵌文字 > 主体补充分句 > 场景。
+ * 所有图片共用同一套字段权重，不再为单个查询词加特判。
+ */
+function imageMatchScore(query, description) {
+  if (!description || isTextImageDescription(description)) return 0
+  const text = String(description)
+  const full = normalize(query)
+  if (!full) return 0
 
-  for (const description of descriptions || []) {
-    const text = imageTextForMatch(description);
-    if (!text) continue;
-    if (terms.some(term => text.includes(term))) return true;
+  const terms = new Set([
+    ...subjectQueryTerms(query),
+    ...visualTermsForQuery(query)
+  ])
+  if (!terms.size) return 0
+
+  const subject = text.match(/主体\s*[：:]\s*([^\n\r]+)/)?.[1] || ''
+  const embedded = text.match(/图片内嵌文字\s*[：:]\s*([^\n\r]+)/)?.[1] || ''
+  const scene = text.match(/场景\s*[：:]\s*([^\n\r]+)/)?.[1] || ''
+  const clauses = subject.split(/[；;]/).map(item => normalize(item)).filter(Boolean)
+  const composite = isCompositeImageDescription(text)
+
+  const hit = (field) => {
+    const normalized = normalize(field)
+    return Boolean(normalized) && [...terms].some(term => normalized.includes(term))
   }
-  return false;
+
+  let score = 0
+  if (clauses[0] && hit(clauses[0])) score += 1
+  if (!composite && clauses.slice(1).some(hit)) score += 0.6
+  if (hit(embedded)) score += 0.8
+  if (hit(scene)) score += composite ? 0.15 : 0.25
+  return score
 }
 
-function collectImageSubjectMatches(posts, hitMap, query, articleIds) {
-  const matches = [];
+function collectImageMatches(posts, hitMap, query, articleIds) {
+  const matches = []
 
   for (const post of posts) {
-    const key = String(post.id);
-    if (articleIds.has(key)) continue;
-    if (!matchesGender(post, query)) continue;
+    const key = String(post.id)
+    if (articleIds.has(key)) continue
+    if (!matchesGender(post, query)) continue
 
-    const hit = hitMap.get(key);
-    if (!hit || !hit.sources.has('image')) continue;
-    if (Number(hit.strength) < 0.45) continue;
-    if (!imageSubjectLooseMatch(query, post._imageDescriptions)) continue;
+    const hit = hitMap.get(key)
+    if (!hit || !hit.sources.has('image')) continue
+
+    let imageScore = 0
+    for (const description of post._imageDescriptions || []) {
+      imageScore = Math.max(imageScore, imageMatchScore(query, description))
+    }
+    if (!imageScore) continue
 
     matches.push({
       post,
+      imageScore,
       strength: Number(hit.strength) || 0,
-      score: Number(hit.score) || 0
-    });
+      ragScore: Number(hit.score) || 0
+    })
   }
 
-  return matches
-    .sort((a, b) => b.strength - a.strength || b.score - a.score)
-    .map(item => item.post);
-}
-
-function collectVisualMatches(posts, hitMap, query, articleIds) {
-  if (!visualTermsForQuery(query).length) return [];
-  const visual = [];
-
-  for (const post of posts) {
-    const key = String(post.id);
-    if (articleIds.has(key)) continue;
-    if (!matchesGender(post, query)) continue;
-    const hit = hitMap.get(key);
-    if (!hit || !hit.sources.has('image')) continue;
-    if (Number(hit.strength) < 0.45) continue;
-    if (!imagePrimaryMatches(query, post._imageDescriptions)) continue;
-    visual.push({ post, strength: Number(hit.strength) || 0, score: Number(hit.score) || 0 });
-  }
-
-  return visual
-    .sort((a, b) => b.strength - a.strength || b.score - a.score)
-    .map(item => item.post);
+  return matches.sort((a, b) =>
+    b.imageScore - a.imageScore ||
+    b.strength - a.strength ||
+    b.ragScore - a.ragScore
+  )
 }
 
 /** 文章标签和查询意图标签的重合度，取最大余弦，避免多个泛标签刷分 */
@@ -545,20 +550,26 @@ function rankByArticle(posts, hitMap, query, intent) {
     if (!hit) continue;
     if (!matchesGender(post, query)) continue;
 
+    const fullQuery = normalize(query);
     const titleHit = includesQuery(post.title, query);
-    const exactTitle = normalize(post.title) === normalize(query) ||
-      (titleHit && normalize(query).length >= 8);
-    // 只有长句才把正文原句当强信号，避免短词命中正文后压过标题和标签
-    const exactPhraseQuery = normalize(query).length >= 6;
-    const fullContentHit = exactPhraseQuery && normalize(post.content).includes(normalize(query));
-    const contentHit = exactPhraseQuery && includesQuery(post.content, query);
+    const exactTitle = normalize(post.title) === fullQuery ||
+      (titleHit && fullQuery.length >= 8);
+    // 正文原句只对长句做强加权；短词的正文命中保留普通权重，但不再被直接排除
+    const exactPhraseQuery = fullQuery.length >= 6;
+    const fullContentHit = exactPhraseQuery && normalize(post.content).includes(fullQuery);
+    const contentExactHit = normalize(post.content).includes(fullQuery);
+    const contentVariantHit = !exactPhraseQuery &&
+      fullQuery.length >= 3 &&
+      !contentExactHit &&
+      hasOneCharVariant(normalize(post.content), fullQuery);
+    const contentHit = exactPhraseQuery ? includesQuery(post.content, query) : contentVariantHit;
     const tagLexical = (post.tags || []).some(tag => includesQuery(tag.name, query));
     const tagIntent = scoreTagIntent(post.tags, intentTags);
     const articleSignal = titleHit || tagLexical || tagIntent >= TAG_INTENT_MIN;
     const hasText = hit.sources.has('text');
     const hasImage = hit.sources.has('image');
 
-    if (shortQuery && !articleSignal && !fullContentHit) continue;
+    if (shortQuery && !articleSignal && !contentHit) continue;
     if (!hasText && !articleSignal && !contentHit) continue;
     const categoryMismatch = categorySet && post.category_name && !categorySet.has(post.category_name);
     const categoryPenalty = categoryMismatch ? 0.6 : 0;
@@ -744,19 +755,13 @@ async function searchSemantic({ keyword, tag, type, page, limit, currentUserId }
     return null;
   }
 
-  // 先按文章主题严格排；文章结果不足时，用图片主体补召回，避免小社区出现空页。
+  // 先按文章主题严格排；文章结果不足时，用图片字段加权补召回，避免小社区出现空页。
   const articleRanked = rankByArticle(posts, hitMap, query, intent);
-  const visualRanked = collectVisualMatches(posts, hitMap, query, new Set(articleRanked.map(post => String(post.id))));
-  const subjectRanked = collectImageSubjectMatches(posts, hitMap, query, new Set(articleRanked.map(post => String(post.id))));
-
-  const imageFallback = [];
-  const seen = new Set();
-  for (const post of [...visualRanked, ...subjectRanked]) {
-    const key = String(post.id);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    imageFallback.push(post);
-  }
+  const articleIds = new Set(articleRanked.map(post => String(post.id)));
+  const imageRanked = collectImageMatches(posts, hitMap, query, articleIds);
+  const primaryImages = imageRanked.filter(item => item.imageScore >= 0.55);
+  const weakImages = imageRanked.filter(item => item.imageScore < 0.55);
+  const imageFallback = imageRanked.map(item => item.post);
 
   // 图片兜底卡片使用命中的那张图做封面；缩略图由前端按 OSS 原图地址生成
   for (const post of imageFallback) {
@@ -769,11 +774,29 @@ async function searchSemantic({ keyword, tag, type, page, limit, currentUserId }
     return null;
   }
 
-  // 图片兜底排在文章结果之后，且不参与文章标签统计。
+  // 文章里没有字面命中时，图片的精确字面命中排在普通语义文章前面；
+  // 只命中场景的弱图片结果始终放在最后，避免背景元素压过正文。
+  const articleHasLexical = articleRanked.some(post =>
+    includesQuery(post.title, query) ||
+    includesQuery(post.content, query) ||
+    (post.tags || []).some(tag => includesQuery(tag.name, query))
+  )
+  const ordered = articleHasLexical
+    ? [
+        ...articleRanked,
+        ...primaryImages.map(item => item.post),
+        ...weakImages.map(item => item.post)
+      ]
+    : [
+        ...primaryImages.map(item => item.post),
+        ...articleRanked,
+        ...weakImages.map(item => item.post)
+      ]
+
   const tagStats = buildTagStats(articleRanked.length ? articleRanked : imageFallback);
   const combined = tag
-    ? [...articleRanked, ...imageFallback].filter(post => (post.tags || []).some(item => item.name === tag))
-    : [...articleRanked, ...imageFallback];
+    ? ordered.filter(post => (post.tags || []).some(item => item.name === tag))
+    : ordered;
   const total = combined.length;
   const offset = (page - 1) * limit;
   const pagePosts = combined.slice(offset, offset + limit);
