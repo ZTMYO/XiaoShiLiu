@@ -2,12 +2,12 @@
 
 ## 概述
 
-数据库名 `xiaoshiliu`，共 23 张表，覆盖用户、内容、社交互动与审核管理。表顺序与编号与 [`init-database.sql`](../express-project/scripts/init-database.sql) 保持一致，字段变更请先改 SQL 再同步本文档。
+数据库名 `xiaoshiliu`，共 24 张表，覆盖用户、内容、社交互动与审核管理。表顺序与编号与 [`init-database.sql`](../express-project/scripts/init-database.sql) 保持一致，字段变更请先改 SQL 再同步本文档。
 
 - 字符集：`utf8mb4`
 - 排序规则：`utf8mb4_unicode_ci`
 - 存储引擎：`InnoDB`
-- 更新时间：2026-12-01
+- 更新时间：2026-12-06
 
 ## 1. 用户表 (users)
 
@@ -332,7 +332,21 @@
 
 **说明：** 同一用户对同一内容仅可举报一次（通过 content_hash 判重）；确认违规后目标转待审进入审核队列：笔记置 `posts.status=2`、评论置 `comments.status=0`，并在 audit 表写入 `type=3/4`、`source=2` 的记录。
 
-## 20. RAG 索引任务表 (post_index_jobs)
+## 20. 评论图片表 (comment_images)
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | BIGINT | 主键，自增 |
+| comment_id | BIGINT | 评论 ID，外键关联 comments |
+| image_url | VARCHAR(500) | 图片 URL |
+
+**索引：** `PRIMARY KEY(id)`、`KEY idx_comment_id(comment_id)`
+
+**外键：** `comment_id` → `comments(id)` ON DELETE CASCADE
+
+**说明：** 评论图片的关系存储表，镜像 `post_images`。评论创建时通过 `images` 字段传入图片 URL 数组写入本表；评论列表/详情查询按 `comment_id` 批量组装 `images` 数组返回。评论删除时通过外键级联自动清理。
+
+## 21. RAG 索引任务表 (post_index_jobs)
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
@@ -351,7 +365,7 @@
 
 **说明：** 一篇笔记一条任务，发布/编辑/删除时 upsert；不建外键，笔记删除后 worker 按 delete 处理。向量存 LanceDB，不存本表。
 
-## 21. AI 调用日志表 (ai_usage_logs)
+## 22. AI 调用日志表 (ai_usage_logs)
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
@@ -375,7 +389,7 @@
 
 **说明：** 不存 prompt 原文和用户隐私；AI 关闭时表为空。AI 审核证据另建 `ai_audit_logs`（后续批次）。
 
-## 22. 系统运行配置表 (system_settings)
+## 23. 系统运行配置表 (system_settings)
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
@@ -388,7 +402,7 @@
 
 **说明：** 保存后台 AI 配置页的功能开关与 RAG 服务参数（`feature_*`、`rag_*`）。应用启动时读取并覆盖 `.env` 默认值；保存后立即生效，不需要重启。**不存 API Key**，密钥仍放在 `rag-service/.env`。
 
-## 23. 图片描述生成任务表 (image_description_jobs)
+## 24. 图片描述生成任务表 (image_description_jobs)
 
 | 字段 | 类型 | 说明 |
 |------|------|------|

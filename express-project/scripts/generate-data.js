@@ -736,7 +736,7 @@ class DataGenerator {
         const mentionText = mentionCommentTemplates[Math.floor(Math.random() * mentionCommentTemplates.length)];
 
         //生成HTML格式的@用户评论
-        content = `<p><a href="/user/${mentionedUserDisplayId}" data-user-id="${mentionedUserDisplayId}" class="mention-link" contenteditable="false">@${mentionedNickname}</a>&nbsp;${mentionText}</p>`;
+        content = `<a href="/user/${mentionedUserDisplayId}" data-user-id="${mentionedUserDisplayId}" class="mention-link" contenteditable="false">@${mentionedNickname}</a>${mentionText}`;
       } else {
         //生成普通评论
         content = commentTexts[Math.floor(Math.random() * commentTexts.length)];

@@ -46,12 +46,14 @@ CREATE TABLE IF NOT EXISTS `admin` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='管理员表';
 
 -- 3. 分类表
-CREATE TABLE categories (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(50) NOT NULL UNIQUE COMMENT '分类名称',
-    category_title VARCHAR(50) NULL COMMENT '分类英文标题，用于URL路径',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    UNIQUE KEY uk_category_title (category_title)
+CREATE TABLE IF NOT EXISTS `categories` (
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT '分类ID',
+  `name` varchar(50) NOT NULL COMMENT '分类名称',
+  `category_title` varchar(50) DEFAULT NULL COMMENT '分类英文标题，用于URL路径',
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `name` (`name`),
+  UNIQUE KEY `uk_category_title` (`category_title`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='分类表';
 
 -- 4. 笔记表
@@ -325,15 +327,15 @@ CREATE TABLE IF NOT EXISTS `user_verification` (
   CONSTRAINT `user_verification_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户认证表';
 
--- 18. 用户封禁表
+-- 19. 用户封禁表
 CREATE TABLE IF NOT EXISTS `user_ban` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '封禁记录ID',
-  `user_id` bigint(20) NOT NULL COMMENT '用户ID',
+  `user_id` bigint(20) NOT NULL COMMENT '被封禁用户ID',
   `reason` text NOT NULL COMMENT '封禁原因',
   `end_time` timestamp NULL DEFAULT NULL COMMENT '封禁结束时间',
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `status` tinyint(4) DEFAULT 0 COMMENT '状态：0=封禁中，1=管理员解封，2=自动解封，3=永久封禁，4=封禁撤销',
-  `operator` bigint(20) NOT NULL COMMENT '操作人ID',
+  `operator` bigint(20) NOT NULL DEFAULT 0 COMMENT '操作人ID：0-系统，其他为管理员ID',
   PRIMARY KEY (`id`),
   KEY `idx_user_id` (`user_id`),
   KEY `idx_status` (`status`),
@@ -342,7 +344,17 @@ CREATE TABLE IF NOT EXISTS `user_ban` (
   CONSTRAINT `user_ban_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户封禁表';
 
--- 20. RAG 索引任务表
+-- 20. 评论图片表
+CREATE TABLE IF NOT EXISTS `comment_images` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '图片ID',
+  `comment_id` bigint(20) NOT NULL COMMENT '评论ID',
+  `image_url` varchar(500) NOT NULL COMMENT '图片URL',
+  PRIMARY KEY (`id`),
+  KEY `idx_comment_id` (`comment_id`),
+  CONSTRAINT `comment_images_ibfk_1` FOREIGN KEY (`comment_id`) REFERENCES `comments` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='评论图片表';
+
+-- 21. RAG 索引任务表
 CREATE TABLE IF NOT EXISTS `post_index_jobs` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `post_id` bigint(20) NOT NULL COMMENT '笔记ID',
@@ -359,7 +371,7 @@ CREATE TABLE IF NOT EXISTS `post_index_jobs` (
   KEY `idx_status_next` (`status`, `next_run_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='RAG 图文索引任务';
 
--- 21. AI 调用日志表
+-- 22. AI 调用日志表
 CREATE TABLE IF NOT EXISTS `ai_usage_logs` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `task_type` varchar(32) NOT NULL COMMENT 'content/audit/search/qa/describe',
@@ -383,7 +395,7 @@ CREATE TABLE IF NOT EXISTS `ai_usage_logs` (
   KEY `idx_audit` (`audit_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 调用用量与成本日志';
 
--- 22. 系统运行配置表（AI 开关等，不存密钥）
+-- 23. 系统运行配置表（AI 开关等，不存密钥）
 CREATE TABLE IF NOT EXISTS `system_settings` (
   `setting_key` varchar(64) NOT NULL COMMENT '配置键',
   `setting_value` text DEFAULT NULL COMMENT '配置值',
@@ -392,7 +404,7 @@ CREATE TABLE IF NOT EXISTS `system_settings` (
   PRIMARY KEY (`setting_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='系统运行配置（AI 开关等，不存密钥）';
 
--- 23. 图片描述生成任务表
+-- 24. 图片描述生成任务表
 CREATE TABLE IF NOT EXISTS `image_description_jobs` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `image_id` bigint(20) NOT NULL,

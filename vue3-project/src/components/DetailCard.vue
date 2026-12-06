@@ -271,7 +271,7 @@
                       </DropdownMenu>
                     </div>
                     <div class="comment-text">
-                      <ContentRenderer :content="comment.content" :highlight-words="props.highlightWords"
+                      <ContentRenderer :content="comment.content" :images="comment.images" :highlight-words="props.highlightWords"
                         @image-click="handleCommentImageClick" />
                     </div>
                     <span v-if="comment.pinned" class="comment-pinned-badge">置顶评论</span>
@@ -339,7 +339,7 @@
                           </div>
                           <div class="reply-text">
                             回复 <span class="reply-to">{{ reply.replyTo }}</span>：
-                            <ContentRenderer :content="reply.content" :highlight-words="props.highlightWords"
+                            <ContentRenderer :content="reply.content" :images="reply.images" :highlight-words="props.highlightWords"
                               @image-click="handleCommentImageClick" />
                           </div>
                           <span v-if="!isMobile" class="reply-time">{{ reply.time }} {{ reply.location }}</span>
@@ -403,7 +403,7 @@
                         回复 <span class="reply-username">{{ replyingTo.username }}</span>
                       </div>
                       <div class="reply-second-line">
-                        <ContentRenderer :content="replyingTo.content" @image-click="handleCommentImageClick" />
+                        <ContentRenderer :content="replyingTo.content" :images="replyingTo.images" @image-click="handleCommentImageClick" />
                       </div>
                     </div>
                   </div>
@@ -2563,22 +2563,19 @@ const handleSendComment = async () => {
 
   try {
 
-    // 收集已上传的图片URL（从保存的数据中获取）
+    // 收集已上传的图片URL，作为独立 images 字段提交（不再嵌入 content）
     const imageUrls = savedUploadedImages
       .filter(img => img.uploaded && img.url)
       .map(img => img.url)
 
-    // 构建评论内容 - 直接使用原始内容，服务端会进行过滤
-    let finalContent = savedInput.trim()
-    if (imageUrls.length > 0) {
-      const imageHtml = imageUrls.map(url => `<img src="${url}" alt="评论图片" class="comment-image" />`).join('')
-      finalContent = finalContent ? `${finalContent}${imageHtml}` : imageHtml
-    }
+    // 构建评论内容 - 直接使用原始内容，服务端会进行过滤（图片单独走 images 字段）
+    const finalContent = savedInput.trim()
 
     const commentData = {
       post_id: props.item.id,
       content: finalContent,
-      parent_id: savedReplyingTo ? savedReplyingTo.commentId : null
+      parent_id: savedReplyingTo ? savedReplyingTo.commentId : null,
+      images: imageUrls
     }
 
     const response = await commentApi.createComment(commentData)
@@ -2612,6 +2609,7 @@ const handleSendComment = async () => {
           likeCount: response.data.like_count || 0,
           isLiked: response.data.liked || false,
           parent_id: response.data.parent_id,
+          images: response.data.images || imageUrls,
           replies: [],
           reply_count: response.data.reply_count || 0,
           isReply: !!savedReplyingTo,

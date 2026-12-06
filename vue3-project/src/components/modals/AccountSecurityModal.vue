@@ -55,6 +55,7 @@ import { useScrollLock } from '@/composables/useScrollLock'
 import { useChangePasswordStore } from '@/stores/changePassword'
 import { useVerifiedStore } from '@/stores/verified'
 import { useUserStore } from '@/stores/user'
+import { userApi } from '@/api/index.js'
 import SvgIcon from '@/components/SvgIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { watch, ref } from 'vue'
@@ -101,15 +102,9 @@ const handleDeleteAccount = () => {
 const confirmDeleteAccount = async () => {
   try {
     // 调用后端API删除用户数据
-    const response = await fetch(`/api/users/${userStore.userInfo.user_id}`, {
-      method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${userStore.token}`
-      }
-    })
+    const result = await userApi.deleteAccount(userStore.userInfo.user_id)
 
-    if (response.ok) {
+    if (result.success) {
       // 关闭确认弹窗和主弹窗
       showDeleteModal.value = false
       handleClose()
@@ -117,7 +112,6 @@ const confirmDeleteAccount = async () => {
       await userStore.logout()
       window.location.reload()
     } else {
-      const result = await response.json()
       console.error('注销账号失败:', result.message)
     }
   } catch (error) {

@@ -63,7 +63,9 @@ express-project/
 ├── routes/                  # Route definitions
 ├── scripts/                 # Init, test data, sensitive word check scripts
 ├── utils/                   # Utility functions (JWT, upload, notifications, search suggestion index, jobs)
-├── app.js                   # Application entry
+├── tests/                   # API tests (node --test against app.js)
+├── app.js                   # Express app declaration (middleware, routes)
+├── server.js                # Entry point (port listening, background services)
 ├── .env.example             # Environment template
 ├── Dockerfile               # Image build
 └── package.json             # Dependencies and scripts
@@ -76,7 +78,7 @@ express-project/
 | `auth.js` | `/api/auth` | Login, registration, token validation |
 | `users.js` | `/api/users` | User profile, profile stats, follows and followers, verification request, password change |
 | `posts.js` | `/api/posts` | Post publishing, editing, deletion, querying |
-| `comments.js` | `/api/comments` | Comment publishing, deletion, querying |
+| `comments.js` | `/api/comments` | Comment publishing, deletion, pinning, reply querying |
 | `likes.js` | `/api/likes` | Liking posts and comments |
 | `tags.js` | `/api/tags` | Tag query and management |
 | `search.js` | `/api/search` | Post, user, and tag search |
@@ -160,7 +162,7 @@ Browser
      A request interceptor injects Authorization: Bearer <token> (admin_token on admin pages)
 Vite dev server / Nginx (production: static hosting + /api reverse proxy to backend port 3001)
   ↓
-Express (app.js)
+Express (app.js, started by server.js)
   ├── cors
   ├── express.json / urlencoded (50MB body limit)
   ├── Rate limiting: /api 500 per 15 min, /api/auth 20 per 5 min, /api/upload 60 per 15 min, /api/search/suggest 120 per min

@@ -26,6 +26,7 @@
 - `401`: 未授权，需要登录
 - `403`: 禁止访问
 - `404`: 资源不存在
+- `409`: 资源冲突（如邮箱、用户ID已被占用）
 - `500`: 服务器内部错误
 
 ### 认证说明
@@ -237,7 +238,7 @@ Content-Type: application/json
 
 **功能说明**:
 - 使用小石榴号与密码登录，密码以 SHA2-256 哈希比对
-- 用户不存在返回 400「用户不存在」，密码错误返回 400「密码错误」
+- 用户不存在返回 404「用户不存在」，密码错误返回 400「密码错误」
 - 账户被禁用（is_active = 0）返回 403「账户已被禁用」
 - 登录成功会将该用户此前的全部会话置为失效，仅保留本次登录的会话
 - 每次登录都会重新解析 IP 属地并写入 location，同时更新最后登录时间
@@ -465,7 +466,7 @@ Authorization: Bearer <access_token>
 **功能说明**:
 - 用于注册前的邮箱校验，邮件功能未启用时返回 400「邮件功能未启用」
 - 邮箱格式不合法返回 400「邮箱格式不正确」
-- 邮箱已被其他账号注册返回 400「该邮箱已被注册」
+- 邮箱已被其他账号注册返回 409「该邮箱已被注册」
 - 验证码为 6 位数字，10 分钟内有效，同一邮箱重复请求会覆盖旧验证码
 - 验证码在注册校验通过后立即失效
 
@@ -529,7 +530,7 @@ GET /api/auth/email-config
 
 **功能说明**:
 - 为当前登录用户绑定邮箱，邮件功能未启用时返回 400「邮件功能未启用」
-- 邮箱格式不合法返回 400，已被其他用户绑定返回 400「该邮箱已被其他用户绑定」
+- 邮箱格式不合法返回 400，已被其他用户绑定返回 409「该邮箱已被其他用户绑定」
 - 验证码不存在、已过期或错误均返回 400，校验通过后立即失效
 - 绑定成功后 users.email 更新为该邮箱
 
@@ -596,7 +597,7 @@ Authorization: Bearer <access_token>
 
 **功能说明**:
 - 向已绑定账号的邮箱发送找回密码验证码，邮件功能未启用时返回 400「邮件功能未启用」
-- 邮箱格式不合法返回 400，未绑定任何账号返回 400「该邮箱未绑定任何账号」
+- 邮箱格式不合法返回 400，未绑定任何账号返回 404「该邮箱未绑定任何账号」
 - 验证码为 6 位数字，10 分钟内有效，与注册验证码分开存储互不影响
 - 响应会返回该邮箱对应的 user_id，供前端展示待找回的账号
 
@@ -1689,7 +1690,8 @@ Content-Type: application/json
 | imageDescriptions | object | 否 | 图片描述映射，形如 `{"图片URL": "描述"}`，图文笔记使用；写入 post_images.description |
 | video | object | 否 | 视频信息对象（视频笔记使用） |
 | tags | array | 否 | 标签名称数组（字符串数组） |
-| status | int | 否 | 笔记状态，0=发布（审核通过），1=草稿，2=待审核（默认2），3=未过审 |
+
+> 笔记状态由服务端决定：本接口创建的笔记固定为待审核（`status=2`），请求体中的 `status` 会被忽略；草稿请使用「创建草稿」接口。
 
 **video对象结构**:
 | 参数 | 类型 | 必填 | 说明 |
@@ -1711,8 +1713,7 @@ Content-Type: application/json
   "imageDescriptions": {
     "https://example.com/image1.jpg": "图片上写的那段文字"
   },
-  "tags": ["生活", "摄影", "分享"],
-  "status": 0
+  "tags": ["生活", "摄影", "分享"]
 }
 ```
 
@@ -1727,8 +1728,34 @@ Content-Type: application/json
     "url": "https://video.example.com/video.mp4",
     "coverUrl": "https://img.example.com/video_cover.jpg"
   },
-  "tags": ["生活", "视频", "分享"],
-  "status": 0
+  "tags": ["生活", "视频", "分享"]
+}
+```
+
+### 4.1 创建草稿
+**接口地址**: `POST /api/posts/drafts`
+**需要认证**: 是
+
+**说明**: 请求参数与「创建笔记」相同，但标题、内容、分类都可以为空；`status` 会被忽略，创建的笔记固定为草稿（`status=1`），不进入审核队列、不写 audit 记录。
+
+**请求示例**:
+```json
+{
+  "title": "未完成的草稿",
+  "content": "",
+  "category_id": null,
+  "type": 1,
+  "images": [],
+  "tags": []
+}
+```
+
+**响应示例**:
+```json
+{
+  "code": 200,
+  "message": "发布成功",
+  "data": { "id": 12 }
 }
 ```
 
@@ -1764,59 +1791,7 @@ Content-Type: application/json
 }
 ```
 
-### 7. 搜索笔记
-**接口地址**: `GET /api/posts/search`
-**需要认证**: 否
-
-**请求参数**:
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| keyword | string | 是 | 搜索关键词（支持标题和内容搜索） |
-| page | int | 否 | 页码，默认1 |
-| limit | int | 否 | 每页数量，默认20 |
-| category_id | int | 否 | 分类ID筛选 |
-
-**响应示例**:
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": {
-    "posts": [
-      {
-        "id": 1,
-        "title": "美丽的风景",
-        "content": "今天拍到了很美的风景",
-        "images": ["https://example.com/image1.jpg"],
-        "category": "photography",
-        "tags": ["风景", "摄影"],
-        "like_count": 10,
-        "comment_count": 5,
-        "collection_count": 3,
-        "view_count": 100,
-        "isLiked": false,
-        "isCollected": false,
-        "created_at": "2025-08-30T00:00:00.000Z",
-        "user": {
-          "id": 1,
-          "user_id": "user001",
-          "nickname": "用户1",
-          "avatar": "https://example.com/avatar.jpg",
-          "verified": 0
-        }
-      }
-    ],
-    "pagination": {
-      "page": 1,
-      "limit": 20,
-      "total": 1,
-      "pages": 1
-    }
-  }
-}
-```
-
-### 8. 更新笔记
+### 7. 更新笔记
 **接口地址**: `PUT /api/posts/:id`
 **需要认证**: 是
 
@@ -1835,7 +1810,8 @@ Content-Type: application/json
 | imageDescriptions | object | 否 | 图片描述映射，形如 `{"图片URL": "描述"}`；写入 post_images.description。不传时后端会沿用库里原有的描述，不会清空 |
 | video | object | 否 | 视频信息对象（视频笔记使用） |
 | tags | array | 否 | 标签名称数组（字符串数组） |
-| status | int | 否 | 笔记状态，0=发布（审核通过），1=草稿，2=待审核（默认2），3=未过审 |
+
+> 笔记状态由服务端决定：本接口更新后的笔记固定回到待审核（`status=2`），请求体中的 `status` 会被忽略；草稿请使用「更新草稿」接口。
 
 **video对象结构**:
 | 参数 | 类型 | 必填 | 说明 |
@@ -1855,8 +1831,7 @@ Content-Type: application/json
   "imageDescriptions": {
     "https://example.com/new_image1.jpg": "图片上写的那段文字"
   },
-  "tags": ["生活", "日常", "分享"],
-  "status": 0
+  "tags": ["生活", "日常", "分享"]
 }
 ```
 
@@ -1875,7 +1850,27 @@ Content-Type: application/json
 }
 ```
 
-### 9. 删除笔记
+### 7.1 更新草稿
+**接口地址**: `PUT /api/posts/drafts/:id`
+**需要认证**: 是
+
+**路径参数**:
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| id | int | 是 | 笔记ID |
+
+**说明**: 请求参数与「更新笔记」相同，但标题、内容、分类都可以为空；`status` 会被忽略，笔记固定保持草稿状态（`status=1`）。
+
+**响应示例**:
+```json
+{
+  "code": 200,
+  "message": "更新成功",
+  "data": { "id": 12 }
+}
+```
+
+### 8. 删除笔记
 **接口地址**: `DELETE /api/posts/:id`
 **需要认证**: 是
 
@@ -1892,7 +1887,7 @@ Content-Type: application/json
 }
 ```
 
-### 10. 取消收藏笔记
+### 9. 取消收藏笔记
 **接口地址**: `DELETE /api/posts/:id/collect`
 **需要认证**: 是
 
@@ -1909,7 +1904,7 @@ Content-Type: application/json
 }
 ```
 
-### 11. 获取草稿列表
+### 10. 获取草稿列表
 **接口地址**: `GET /api/posts/drafts`
 **需要认证**: 是
 
@@ -1988,11 +1983,12 @@ Content-Type: application/json
         "parent_id": null,
         "created_at": "2025-08-30T00:00:00.000Z",
         "reply_count": 2,
+        "images": [],
         "liked": false
       },
       {
         "id": 2,
-        "content": "<p><a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用户1</a>&nbsp;你的作品真的很棒！</p>",
+        "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用户1</a> 你的作品真的很棒！",
         "user_id": 2,
         "nickname": "用户2",
         "user_avatar": "https://img.example.com/avatar2.jpg",
@@ -2003,6 +1999,7 @@ Content-Type: application/json
         "parent_id": null,
         "created_at": "2025-08-30T01:00:00.000Z",
         "reply_count": 0,
+        "images": ["https://img.example.com/comment2.jpg"],
         "liked": false
       }
     ],
@@ -2018,23 +2015,21 @@ Content-Type: application/json
 
 **说明**:
 - `content` 字段可能包含HTML格式的@用户标签
-- 前端需要正确渲染HTML内容以显示@用户链接
+- `images` 字段为评论图片 URL 数组（来自 `comment_images` 表），无图片时为空数组
+- 前端需要正确渲染HTML内容以显示@用户链接，并独立渲染 `images` 图片网格
 - @用户链接包含 `href`、`data-user-id`、`class` 等属性用于前端处理
 
 ### 2. 创建评论
-**接口地址**: `POST /api/posts/:id/comments`
+**接口地址**: `POST /api/comments`
 **需要认证**: 是
-
-**路径参数**:
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| id | int | 是 | 笔记ID |
 
 **请求参数**:
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| content | string | 是 | 评论内容（支持@功能的HTML格式） |
+| post_id | int | 是 | 笔记ID |
+| content | string | 否 | 评论内容（支持@功能的HTML格式），与 images 至少一项非空 |
 | parent_id | int | 否 | 父评论ID（回复评论时使用） |
+| images | string[] | 否 | 评论图片 URL 数组（与笔记一致，仅收非空字符串，不做协议/数量校验） |
 
 **@功能说明**:
 - 评论内容支持@用户功能
@@ -2045,16 +2040,20 @@ Content-Type: application/json
 **请求示例**:
 ```json
 {
+  "post_id": 1,
   "content": "这是一条普通评论",
-  "parent_id": null
+  "parent_id": null,
+  "images": ["https://img.example.com/comment1.jpg"]
 }
 ```
 
 **包含@用户的请求示例**:
 ```json
 {
-  "content": "<p><a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用户1</a>&nbsp;你的作品真的很棒！</p>",
-  "parent_id": null
+  "post_id": 1,
+  "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用户1</a> 你的作品真的很棒！",
+  "parent_id": null,
+  "images": ["https://img.example.com/comment1.jpg"]
 }
 ```
 
@@ -2065,13 +2064,18 @@ Content-Type: application/json
   "message": "评论创建成功",
   "data": {
     "id": 1,
-    "content": "<p><a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用户1</a>&nbsp;你的作品真的很棒！</p>",
+    "content": "<a href=\"/user/user001\" data-user-id=\"user001\" class=\"mention-link\" contenteditable=\"false\">@用户1</a> 你的作品真的很棒！",
     "user_id": 1,
     "parent_id": null,
+    "images": ["https://img.example.com/comment1.jpg"],
     "created_at": "2025-08-30T00:00:00.000Z"
   }
 }
 ```
+
+**说明**:
+- 响应中的 `images` 为过滤后实际写入 `comment_images` 表的图片 URL 数组，与请求传入的一致；没有图片时为空数组
+- 纯图片评论（`content` 为空字符串）时 `images` 非空，`content` 返回空字符串
 
 **@功能处理说明**:
 - 当评论包含@用户标签时，系统会自动：
@@ -2101,7 +2105,7 @@ Content-Type: application/json
   "code": 200,
   "message": "success",
   "data": {
-    "replies": [
+    "comments": [
       {
         "id": 2,
         "content": "这是一条回复",
@@ -2111,6 +2115,7 @@ Content-Type: application/json
         "verified": 0,
         "parent_id": 1,
         "created_at": "2025-08-30T01:00:00.000Z",
+        "images": ["https://img.example.com/reply1.jpg"],
         "liked": false
       }
     ],
@@ -2123,6 +2128,10 @@ Content-Type: application/json
   }
 }
 ```
+
+**说明**:
+- 列表字段名为 `comments`，与 `GET /api/posts/:id/comments` 保持一致
+- `images` 为回复图片 URL 数组（来自 `comment_images` 表），无图片时为空数组
 
 ### 4. 删除评论
 **接口地址**: `DELETE /api/comments/:id`
@@ -2494,14 +2503,14 @@ Content-Type: application/json
 **请求参数**:
 - 使用 `multipart/form-data` 格式
 - 文件字段名: `file`
-- 支持格式: jpg, jpeg, png, webp
+- 支持格式: jpg, jpeg, png, gif, webp
 - 文件大小限制: 10MB
 
 **响应示例**:
 ```json
 {
   "code": 200,
-  "message": "图片上传成功",
+  "message": "上传成功",
   "data": {
     "originalname": "image.jpg",
     "size": 1024000,
@@ -2518,28 +2527,36 @@ Content-Type: application/json
 - 使用 `multipart/form-data` 格式
 - 文件字段名: `files`
 - 最多支持9个文件
-- 支持格式: jpg, jpeg, png, webp
+- 支持格式: jpg, jpeg, png, gif, webp
 - 单文件大小限制: 10MB
 
 **响应示例**:
 ```json
 {
   "code": 200,
-  "message": "文件上传成功",
-  "data": [
-    {
-      "originalname": "image1.jpg",
-      "size": 1024000,
-      "url": "https://img.example.com/1640995200000_image1.jpg"
-    },
-    {
-      "originalname": "image2.jpg",
-      "size": 2048000,
-      "url": "https://img.example.com/1640995200001_image2.jpg"
-    }
-  ]
+  "message": "所有图片上传成功",
+  "data": {
+    "uploaded": [
+      {
+        "originalname": "image1.jpg",
+        "size": 1024000,
+        "url": "https://img.example.com/1640995200000_image1.jpg"
+      },
+      {
+        "originalname": "image2.jpg",
+        "size": 2048000,
+        "url": "https://img.example.com/1640995200001_image2.jpg"
+      }
+    ],
+    "errors": [],
+    "total": 2,
+    "successCount": 2,
+    "errorCount": 0
+  }
 }
 ```
+
+> 部分文件上传失败时仍返回 `code: 200`，失败明细见 `data.errors`；全部失败或未收到文件时返回 `code: 400`。
 
 ### 3. 单视频上传
 **接口地址**: `POST /api/upload/video`
@@ -3334,6 +3351,7 @@ Content-Type: application/json
 | post_title | string | 所属笔记标题 |
 | parent_id | int | 父评论ID，可为空 |
 | created_at | datetime | 评论时间 |
+| images | string[] | 评论图片 URL 数组（来自 `comment_images` 表），无图片时为空数组 |
 | diagnosis | object | 违规诊断结果，仅命中时存在：`content` 为命中的违规词，`words` 为命中的全部违规词数组（用于预览高亮） |
 
 #### 7.8 获取评论审核统计
@@ -3746,27 +3764,7 @@ Content-Type: application/json
 
 ### 15. 管理员管理
 
-#### 15.1 测试接口
-**接口地址**: `GET /api/admin/test-users`
-**需要认证**: 是
-
-**说明**: 临时测试接口，用于检查用户数据
-
-**响应示例**:
-```json
-{
-  "code": 200,
-  "data": [
-    {
-      "id": 1,
-      "user_id": "user001",
-      "nickname": "用户1"
-    }
-  ]
-}
-```
-
-#### 15.2 获取管理员列表
+#### 15.1 获取管理员列表
 **接口地址**: `GET /api/admin/admins`
 **需要认证**: 是
 
@@ -3779,7 +3777,7 @@ Content-Type: application/json
 | sortField | string | 否 | 排序字段（username, created_at） |
 | sortOrder | string | 否 | 排序方向（ASC, DESC） |
 
-#### 15.3 创建管理员
+#### 15.2 创建管理员
 **接口地址**: `POST /api/admin/admins`
 **需要认证**: 是
 
@@ -3789,23 +3787,23 @@ Content-Type: application/json
 | username | string | 是 | 管理员用户名 |
 | password | string | 是 | 管理员密码（SHA2 加密存储） |
 
-#### 15.4 更新管理员
+#### 15.3 更新管理员
 **接口地址**: `PUT /api/admin/admins/:id`
 **需要认证**: 是
 
 **说明**: 传 `password` 字段可重置管理员密码（SHA2 加密存储）
 
-#### 15.5 删除管理员
+#### 15.4 删除管理员
 **接口地址**: `DELETE /api/admin/admins/:id`
 **需要认证**: 是
 
-#### 15.6 批量删除管理员
+#### 15.5 批量删除管理员
 **接口地址**: `DELETE /api/admin/admins`
 **需要认证**: 是
 
 **说明**: 请求体为 `{ "ids": [...] }`
 
-#### 15.7 获取单个管理员
+#### 15.6 获取单个管理员
 **接口地址**: `GET /api/admin/admins/:id`
 **需要认证**: 是
 

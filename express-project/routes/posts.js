@@ -4,7 +4,6 @@ const { HTTP_STATUS, RESPONSE_CODES, ERROR_MESSAGES } = require('../constants');
 const { pool } = require('../config/config');
 const { optionalAuth, authenticateToken } = require('../middleware/auth');
 const NotificationHelper = require('../utils/notificationHelper');
-const { extractMentionedUsers, hasMentions } = require('../utils/mentionParser');
 const { batchCleanupFiles } = require('../utils/fileCleanup');
 const { sanitizeContent } = require('../utils/contentSecurity');
 const {
@@ -12,6 +11,11 @@ const {
 } = require('../utils/recommendFeed');
 const { enqueueImageDescriptions, clearImageDescriptionJobs } = require('../services/imageDescriptionJobs');
 const { markPostIndexDirty } = require('../services/indexJobs');
+
+// 笔记状态：0-已发布（审核通过）、1-草稿、2-待审核、3-未过审
+// 发布侧接口只能写 1/2，0/3 只由管理端审核接口写入，客户端请求体中的 status 一律忽略
+const POST_STATUS_DRAFT = 1;
+const POST_STATUS_PENDING = 2;
 
 // 获取笔记列表
 router.get('/', optionalAuth, async (req, res) => {
@@ -65,7 +69,7 @@ router.get('/', optionalAuth, async (req, res) => {
         videos.forEach(v => { videoMap[v.post_id] = v; });
 
         // 批量获取图片信息
-        const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?)', [postIds]);
+        const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?) ORDER BY post_id, id', [postIds]);
         const imageMap = {};
         images.forEach(img => {
           if (!imageMap[img.post_id]) imageMap[img.post_id] = [];
@@ -257,7 +261,7 @@ router.get('/', optionalAuth, async (req, res) => {
       videos.forEach(v => { videoMap[v.post_id] = v; });
 
       // 批量获取图片信息
-      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?)', [postIds]);
+      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?) ORDER BY post_id, id', [postIds]);
       const imageMap = {};
       images.forEach(img => {
         if (!imageMap[img.post_id]) imageMap[img.post_id] = [];
@@ -419,7 +423,7 @@ router.get('/following', authenticateToken, async (req, res) => {
       videos.forEach(v => { videoMap[v.post_id] = v; });
 
       // 批量获取图片信息
-      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?)', [postIds]);
+      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?) ORDER BY post_id, id', [postIds]);
       const imageMap = {};
       images.forEach(img => {
         if (!imageMap[img.post_id]) imageMap[img.post_id] = [];
@@ -519,7 +523,7 @@ router.get('/:id', optionalAuth, async (req, res) => {
     // 根据帖子类型获取对应的媒体文件
     if (post.type === 1) {
       // 图文类型：获取图片
-      const [images] = await pool.execute('SELECT image_url FROM post_images WHERE post_id = ?', [postId]);
+      const [images] = await pool.execute('SELECT image_url FROM post_images WHERE post_id = ? ORDER BY id', [postId]);
       post.images = images.map(img => img.image_url);
     } else if (post.type === 2) {
       // 视频类型：获取视频
@@ -580,8 +584,9 @@ router.get('/:id', optionalAuth, async (req, res) => {
 
 // 创建笔记
 router.post('/', authenticateToken, async (req, res) => {
+  const status = POST_STATUS_PENDING;
   try {
-    const { title, content, category_id, images, video, tags, status, type, imageDescriptions } = req.body;
+    const { title, content, category_id, images, video, tags, type, imageDescriptions } = req.body;
     const userId = req.user.id;
     const postType = type || 1; // 默认为图文类型
 
@@ -596,9 +601,9 @@ router.post('/', authenticateToken, async (req, res) => {
     console.log('视频数据:', video ? JSON.stringify(video) : 'null');
     console.log('标签:', tags);
 
-    // 验证必填字段：发布时要求标题和内容，草稿时不强制要求
-    if (status !== 1 && (!title || !content)) {
-      console.log('❌ 验证失败: 标题或内容为空');
+    // 验证必填字段：发布（待审核）时要求标题和内容，草稿不强制要求
+    if (status !== POST_STATUS_DRAFT && (!title || !content)) {
+      console.log('验证失败: 标题或内容为空');
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '发布时标题和内容不能为空' });
     }
 
@@ -607,7 +612,7 @@ router.post('/', authenticateToken, async (req, res) => {
 
     // 验证发布类型
     if (postType !== 1 && postType !== 2) {
-      console.log('❌ 验证失败: 无效的发布类型');
+      console.log('验证失败: 无效的发布类型');
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '无效的发布类型' });
     }
 
@@ -615,11 +620,11 @@ router.post('/', authenticateToken, async (req, res) => {
     console.log('📝 开始插入笔记到数据库...');
     const [result] = await pool.execute(
       'INSERT INTO posts (user_id, title, content, category_id, status, type) VALUES (?, ?, ?, ?, ?, ?)',
-      [userId, title || '', sanitizedContent, category_id || null, (status !== undefined ? status : 2).toString(), postType]
+      [userId, title || '', sanitizedContent, category_id || null, status.toString(), postType]
     );
 
     const postId = result.insertId;
-    console.log('✅ 笔记插入成功，ID:', postId);
+    console.log('笔记插入成功，ID:', postId);
 
     // 处理图片（图文类型）
     if (postType === 1 && images && images.length > 0) {
@@ -679,12 +684,12 @@ router.post('/', authenticateToken, async (req, res) => {
           const thumbnailResult = await extractVideoThumbnail(video.buffer, video.filename || 'video.mp4');
           if (thumbnailResult.success) {
             coverUrl = thumbnailResult.coverUrl;
-            console.log('✅ 视频封面提取成功:', coverUrl);
+            console.log('视频封面提取成功:', coverUrl);
           } else {
-            console.log('❌ 视频封面提取失败:', thumbnailResult.error);
+            console.log('视频封面提取失败:', thumbnailResult.error);
           }
         } catch (error) {
-          console.error('❌ 处理视频封面失败:', error);
+          console.error('处理视频封面失败:', error);
         }
       }
 
@@ -694,7 +699,7 @@ router.post('/', authenticateToken, async (req, res) => {
         'INSERT INTO post_videos (post_id, video_url, cover_url) VALUES (?, ?, ?)',
         [postId.toString(), video.url, coverUrl]
       );
-      console.log('✅ 视频记录插入成功');
+      console.log('视频记录插入成功');
     }
 
     // 处理标签
@@ -719,49 +724,20 @@ router.post('/', authenticateToken, async (req, res) => {
       }
     }
 
-    // 处理@用户通知（仅在已发布状态时）
-    if (status === 0 && content && hasMentions(content)) {
-      const mentionedUsers = extractMentionedUsers(content);
+    // @用户通知统一在管理端审核通过时发送（见 routes/admin.js 的 posts-audit approve），此处不再处理
 
-      for (const mentionedUser of mentionedUsers) {
-        try {
-          // 根据小石榴号查找用户的自增ID
-          const [userRows] = await pool.execute('SELECT id FROM users WHERE user_id = ?', [mentionedUser.userId]);
+    console.log(`创建笔记成功 - 用户ID: ${userId}, 笔记ID: ${postId}, 类型: ${postType}`);
 
-          if (userRows.length > 0) {
-            const mentionedUserId = userRows[0].id;
-
-            // 不给自己发通知
-            if (mentionedUserId !== userId) {
-              // 创建@用户通知
-              const mentionNotificationData = NotificationHelper.createNotificationData({
-                userId: mentionedUserId,
-                senderId: userId,
-                type: NotificationHelper.TYPES.MENTION,
-                targetId: postId
-              });
-
-              await NotificationHelper.insertNotification(pool, mentionNotificationData);
-            }
-          }
-        } catch (error) {
-          console.error('处理@用户通知失败 - 用户: %s:', mentionedUser.userId, error);
-        }
-      }
-    }
-
-    console.log(`✅ 创建笔记成功 - 用户ID: ${userId}, 笔记ID: ${postId}, 类型: ${postType}`);
-
-    // 如果笔记状态为待审核(status=2)，在audit表中添加审核记录
-    if (status === 2) {
+    // 待审核的笔记在 audit 表中登记审核记录，草稿不登记
+    if (status === POST_STATUS_PENDING) {
       try {
         await pool.execute(
           'INSERT INTO audit (type, target_id, status) VALUES (?, ?, ?)',
           [3, postId, 0]
         );
-        console.log(`✅ 审核记录创建成功 - 笔记ID: ${postId}`);
+        console.log(`审核记录创建成功 - 笔记ID: ${postId}`);
       } catch (error) {
-        console.error('❌ 创建审核记录失败:', error);
+        console.error('创建审核记录失败:', error);
       }
     }
 
@@ -776,116 +752,158 @@ router.post('/', authenticateToken, async (req, res) => {
       data: { id: postId }
     });
   } catch (error) {
-    console.error('❌ 创建笔记失败:', error);
+    console.error('创建笔记失败:', error);
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ code: RESPONSE_CODES.ERROR, message: ERROR_MESSAGES.INTERNAL_SERVER_ERROR });
   }
 });
 
-// 搜索笔记
-router.get('/search', optionalAuth, async (req, res) => {
+// 保存草稿
+router.post('/drafts', authenticateToken, async (req, res) => {
+  const status = POST_STATUS_DRAFT;
   try {
-    const keyword = req.query.keyword;
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
-    const offset = (page - 1) * limit;
-    const currentUserId = req.user ? req.user.id : null;
+    const { title, content, category_id, images, video, tags, type, imageDescriptions } = req.body;
+    const userId = req.user.id;
+    const postType = type || 1; // 默认为图文类型
 
-    if (!keyword) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '请输入搜索关键词' });
+    console.log('=== 创建笔记请求 ===');
+    console.log('用户ID:', userId);
+    console.log('标题:', title);
+    console.log('内容长度:', content ? content.length : 0);
+    console.log('分类ID:', category_id);
+    console.log('发布类型:', postType);
+    console.log('笔记状态:', status);
+    console.log('图片数量:', images ? images.length : 0);
+    console.log('视频数据:', video ? JSON.stringify(video) : 'null');
+    console.log('标签:', tags);
+
+    // 验证必填字段：发布（待审核）时要求标题和内容，草稿不强制要求
+    if (status !== POST_STATUS_DRAFT && (!title || !content)) {
+      console.log('验证失败: 标题或内容为空');
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '发布时标题和内容不能为空' });
     }
 
-    console.log(`🔍 搜索笔记 - 关键词: ${keyword}, 页码: ${page}, 每页: ${limit}, 当前用户ID: ${currentUserId}`);
+    // 对内容进行安全过滤，防止XSS攻击
+    const sanitizedContent = content ? sanitizeContent(content) : '';
 
-    // 搜索笔记：支持标题和内容搜索（只搜索已通过的笔记）
-    const [rows] = await pool.execute(
-      `SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, u.verified
-       FROM posts p
-       LEFT JOIN users u ON p.user_id = u.id
-       WHERE p.status = 0 AND (p.title LIKE ? OR p.content LIKE ?)
-       ORDER BY p.created_at DESC
-       LIMIT ? OFFSET ?`,
-      [`%${keyword}%`, `%${keyword}%`, limit.toString(), offset.toString()]
+    // 验证发布类型
+    if (postType !== 1 && postType !== 2) {
+      console.log('验证失败: 无效的发布类型');
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '无效的发布类型' });
+    }
+
+    // 插入笔记
+    console.log('📝 开始插入笔记到数据库...');
+    const [result] = await pool.execute(
+      'INSERT INTO posts (user_id, title, content, category_id, status, type) VALUES (?, ?, ?, ?, ?, ?)',
+      [userId, title || '', sanitizedContent, category_id || null, status.toString(), postType]
     );
 
-    // 获取每个笔记的图片、标签和用户点赞收藏状态
-    if (rows.length > 0) {
-      const postIds = rows.map(p => p.id);
+    const postId = result.insertId;
+    console.log('笔记插入成功，ID:', postId);
 
-      // 批量获取图片信息
-      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?)', [postIds]);
-      const imageMap = {};
-      images.forEach(img => {
-        if (!imageMap[img.post_id]) imageMap[img.post_id] = [];
-        imageMap[img.post_id].push(img.image_url);
-      });
+    // 处理图片（图文类型）
+    if (postType === 1 && images && images.length > 0) {
+      const validUrls = []
 
-      // 批量获取标签信息
-      const [tags] = await pool.query(
-        'SELECT pt.post_id, t.id, t.name FROM tags t JOIN post_tags pt ON t.id = pt.tag_id WHERE pt.post_id IN (?)',
-        [postIds]
+      // 处理所有有效的URL
+      for (const imageUrl of images) {
+        if (imageUrl && typeof imageUrl === 'string') {
+          validUrls.push(imageUrl)
+        }
+      }
+
+      // imageDescriptions 是「图片URL → 描述」，目前只有文字配图会带
+      const descOf = imageDescriptions || {}
+
+      // 插入所有有效的图片URL
+      for (const imageUrl of validUrls) {
+        await pool.execute(
+          'INSERT INTO post_images (post_id, image_url, description) VALUES (?, ?, ?)',
+          [postId.toString(), imageUrl, descOf[imageUrl] || null]
+        );
+      }
+    }
+
+    // 处理视频（视频类型）- 修改为单个视频
+    if (postType === 2 && video && video.url && typeof video.url === 'string') {
+      console.log('🎥 开始处理视频数据...');
+      console.log('视频URL:', video.url);
+      console.log('封面URL:', video.coverUrl);
+
+      let coverUrl = video.coverUrl || null;
+      let duration = null;
+
+      // 如果提供了视频缓冲区，提取封面
+      if (video.buffer) {
+        try {
+          console.log('🖼️ 开始提取视频封面...');
+          const thumbnailResult = await extractVideoThumbnail(video.buffer, video.filename || 'video.mp4');
+          if (thumbnailResult.success) {
+            coverUrl = thumbnailResult.coverUrl;
+            console.log('视频封面提取成功:', coverUrl);
+          } else {
+            console.log('视频封面提取失败:', thumbnailResult.error);
+          }
+        } catch (error) {
+          console.error('处理视频封面失败:', error);
+        }
+      }
+
+      // 插入视频记录
+      console.log('💾 插入视频记录到数据库...');
+      await pool.execute(
+        'INSERT INTO post_videos (post_id, video_url, cover_url) VALUES (?, ?, ?)',
+        [postId.toString(), video.url, coverUrl]
       );
-      const tagMap = {};
-      tags.forEach(t => {
-        if (!tagMap[t.post_id]) tagMap[t.post_id] = [];
-        tagMap[t.post_id].push({ id: t.id, name: t.name });
-      });
+      console.log('视频记录插入成功');
+    }
 
-      // 批量获取点赞状态
-      let likedPostIds = new Set();
-      if (currentUserId) {
-        const [likes] = await pool.query(
-          'SELECT target_id FROM likes WHERE user_id = ? AND target_type = 1 AND target_id IN (?)',
-          [currentUserId.toString(), postIds]
-        );
-        likedPostIds = new Set(likes.map(l => l.target_id.toString()));
-      }
+    // 处理标签
+    if (tags && tags.length > 0) {
+      for (const tagName of tags) {
+        // 检查标签是否存在，不存在则创建
+        let [tagRows] = await pool.execute('SELECT id FROM tags WHERE name = ?', [tagName]);
+        let tagId;
 
-      // 批量获取收藏状态
-      let collectedPostIds = new Set();
-      if (currentUserId) {
-        const [collections] = await pool.query(
-          'SELECT post_id FROM collections WHERE user_id = ? AND post_id IN (?)',
-          [currentUserId.toString(), postIds]
-        );
-        collectedPostIds = new Set(collections.map(c => c.post_id.toString()));
-      }
+        if (tagRows.length === 0) {
+          const [tagResult] = await pool.execute('INSERT INTO tags (name) VALUES (?)', [tagName]);
+          tagId = tagResult.insertId;
+        } else {
+          tagId = tagRows[0].id;
+        }
 
-      // 组装数据
-      for (let post of rows) {
-        const postImages = imageMap[post.id] || [];
-        post.images = postImages;
-        post.tags = tagMap[post.id] || [];
-        post.liked = likedPostIds.has(post.id.toString());
-        post.collected = collectedPostIds.has(post.id.toString());
+        // 关联笔记和标签
+        await pool.execute('INSERT INTO post_tags (post_id, tag_id) VALUES (?, ?)', [postId.toString(), tagId.toString()]);
+
+        // 更新标签使用次数
+        await pool.execute('UPDATE tags SET use_count = use_count + 1 WHERE id = ?', [tagId.toString()]);
       }
     }
 
-    // 获取总数（只统计已通过的笔记）
-    const [countResult] = await pool.execute(
-      `SELECT COUNT(*) as total FROM posts 
-       WHERE status = 0 AND (title LIKE ? OR content LIKE ?)`,
-      [`%${keyword}%`, `%${keyword}%`]
-    );
-    const total = countResult[0].total;
+    // @用户通知统一在管理端审核通过时发送（见 routes/admin.js 的 posts-audit approve），此处不再处理
 
-    console.log(`  搜索笔记结果 - 找到 ${total} 个笔记，当前页 ${rows.length} 个`);
+    console.log(`创建笔记成功 - 用户ID: ${userId}, 笔记ID: ${postId}, 类型: ${postType}`);
+
+    // 待审核的笔记在 audit 表中登记审核记录，草稿不登记
+    if (status === POST_STATUS_PENDING) {
+      try {
+        await pool.execute(
+          'INSERT INTO audit (type, target_id, status) VALUES (?, ?, ?)',
+          [3, postId, 0]
+        );
+        console.log(`审核记录创建成功 - 笔记ID: ${postId}`);
+      } catch (error) {
+        console.error('创建审核记录失败:', error);
+      }
+    }
 
     res.json({
       code: RESPONSE_CODES.SUCCESS,
-      message: 'success',
-      data: {
-        posts: rows,
-        keyword,
-        pagination: {
-          page,
-          limit,
-          total,
-          pages: Math.ceil(total / limit)
-        }
-      }
+      message: '发布成功',
+      data: { id: postId }
     });
   } catch (error) {
-    console.error('搜索笔记失败:', error);
+    console.error('创建笔记失败:', error);
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ code: RESPONSE_CODES.ERROR, message: ERROR_MESSAGES.INTERNAL_SERVER_ERROR });
   }
 });
@@ -945,10 +963,22 @@ router.get('/:id/comments', optionalAuth, async (req, res) => {
         replyCountMap[r.parent_id] = r.count;
       });
 
+      // 批量获取评论图片，按 comment_id 组装
+      const [commentImgs] = await pool.query(
+        'SELECT comment_id, image_url FROM comment_images WHERE comment_id IN (?) ORDER BY comment_id, id',
+        [commentIds]
+      );
+      const commentImageMap = {};
+      commentImgs.forEach(img => {
+        if (!commentImageMap[img.comment_id]) commentImageMap[img.comment_id] = [];
+        commentImageMap[img.comment_id].push(img.image_url);
+      });
+
       // 组装数据
       for (let comment of rows) {
         comment.liked = likedCommentIds.has(comment.id.toString());
         comment.reply_count = replyCountMap[comment.id] || 0;
+        comment.images = commentImageMap[comment.id] || [];
       }
     }
 
@@ -1044,14 +1074,15 @@ router.post('/:id/collect', authenticateToken, async (req, res) => {
 
 // 更新笔记
 router.put('/:id', authenticateToken, async (req, res) => {
+  const status = POST_STATUS_PENDING;
   try {
     const postId = req.params.id;
-    const { title, content, category_id, images, video, tags, status } = req.body;
+    const { title, content, category_id, images, video, tags } = req.body;
     const userId = req.user.id;
 
-    // 验证必填字段：如果不是草稿（status=2），则要求标题、内容和分类不能为空
-    if (status !== 1 && (!title || !content || !category_id)) {
-      console.log('验证失败 - 必填字段缺失:', { title, content, category_id, status });
+    // 验证必填字段：草稿以外的更新要求标题、内容和分类不能为空
+    if (status !== POST_STATUS_DRAFT && (!title || !content || !category_id)) {
+      console.log('验证失败 - 必填字段缺失:', { title, content, category_id });
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '发布时标题、内容和分类不能为空' });
     }
     const sanitizedContent = content ? sanitizeContent(content) : '';
@@ -1072,15 +1103,10 @@ router.put('/:id', authenticateToken, async (req, res) => {
 
     const postType = postRows[0].type;
 
-    // 在更新之前获取原始笔记信息（用于对比@用户变化）
-    const [originalPostRows] = await pool.execute('SELECT status, content FROM posts WHERE id = ?', [postId.toString()]);
-    const wasOriginallyDraft = originalPostRows.length > 0 && originalPostRows[0].status === 1;
-    const originalContent = originalPostRows.length > 0 ? originalPostRows[0].content : '';
-
-    // 更新笔记基本信息
+    // 更新笔记基本信息；状态由接口决定，编辑后的发布内容重新进入待审核
     await pool.execute(
       'UPDATE posts SET title = ?, content = ?, category_id = ?, status = ? WHERE id = ?',
-      [title || '', sanitizedContent, category_id || null, (status !== undefined ? status : 2).toString(), postId.toString()]
+      [title || '', sanitizedContent, category_id || null, status.toString(), postId.toString()]
     );
 
     // 根据笔记类型处理媒体文件
@@ -1249,76 +1275,198 @@ router.put('/:id', authenticateToken, async (req, res) => {
       }
     }
 
-    // 处理@用户通知的逻辑
-    if (status === 0 && content) { // 只有在已发布状态下才处理@通知
-      // 获取新内容中的@用户
-      const newMentionedUsers = hasMentions(content) ? extractMentionedUsers(content) : [];
-      const newMentionedUserIds = new Set(newMentionedUsers.map(user => user.userId));
+    // @用户通知统一在管理端审核通过时发送（见 routes/admin.js 的 posts-audit approve），此处不再处理
 
-      // 获取原内容中的@用户（如果不是从草稿变为发布）
-      let oldMentionedUserIds = new Set();
-      if (!wasOriginallyDraft && originalContent && hasMentions(originalContent)) {
-        const oldMentionedUsers = extractMentionedUsers(originalContent);
-        oldMentionedUserIds = new Set(oldMentionedUsers.map(user => user.userId));
-      }
+    console.log(`更新笔记成功 - 用户ID: ${userId}, 笔记ID: ${postId}`);
 
-      // 找出需要删除通知的用户（在旧列表中但不在新列表中）
-      const usersToRemoveNotification = [...oldMentionedUserIds].filter(userId => !newMentionedUserIds.has(userId));
+    res.json({
+      code: RESPONSE_CODES.SUCCESS,
+      message: '更新成功',
+      data: { id: postId }
+    });
+  } catch (error) {
+    console.error('更新笔记失败:', error);
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ code: RESPONSE_CODES.ERROR, message: ERROR_MESSAGES.INTERNAL_SERVER_ERROR });
+  }
+});
 
-      // 找出需要添加通知的用户（在新列表中但不在旧列表中）
-      const usersToAddNotification = [...newMentionedUserIds].filter(userId => !oldMentionedUserIds.has(userId));
+// 更新草稿
+router.put('/drafts/:id', authenticateToken, async (req, res) => {
+  const status = POST_STATUS_DRAFT;
+  try {
+    const postId = req.params.id;
+    const { title, content, category_id, images, video, tags } = req.body;
+    const userId = req.user.id;
 
-      // 删除不再需要的@通知
-      for (const mentionedUserId of usersToRemoveNotification) {
-        try {
-          // 根据小石榴号查找用户的自增ID
-          const [userRows] = await pool.execute('SELECT id FROM users WHERE user_id = ?', [mentionedUserId]);
+    // 验证必填字段：草稿以外的更新要求标题、内容和分类不能为空
+    if (status !== POST_STATUS_DRAFT && (!title || !content || !category_id)) {
+      console.log('验证失败 - 必填字段缺失:', { title, content, category_id });
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '发布时标题、内容和分类不能为空' });
+    }
+    const sanitizedContent = content ? sanitizeContent(content) : '';
 
-          if (userRows.length > 0) {
-            const mentionedUserAutoId = userRows[0].id;
+    // 检查笔记是否存在且属于当前用户
+    const [postRows] = await pool.execute(
+      'SELECT user_id, type FROM posts WHERE id = ?',
+      [postId.toString()]
+    );
 
-            // 删除该用户的@通知
-            await NotificationHelper.deleteNotifications(pool, {
-              type: NotificationHelper.TYPES.MENTION,
-              targetId: postId,
-              senderId: userId,
-              userId: mentionedUserAutoId
-            });
-          }
-        } catch (error) {
-          console.error('删除@用户通知失败 - 用户: %s:', mentionedUserId, error);
+    if (postRows.length === 0) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '笔记不存在' });
+    }
+
+    if (postRows[0].user_id !== userId) {
+      return res.status(HTTP_STATUS.FORBIDDEN).json({ code: RESPONSE_CODES.FORBIDDEN, message: '无权限修改此笔记' });
+    }
+
+    const postType = postRows[0].type;
+
+    // 更新笔记基本信息；状态由接口决定，编辑后的发布内容重新进入待审核
+    await pool.execute(
+      'UPDATE posts SET title = ?, content = ?, category_id = ?, status = ? WHERE id = ?',
+      [title || '', sanitizedContent, category_id || null, status.toString(), postId.toString()]
+    );
+
+    // 根据笔记类型处理媒体文件
+    if (postType === 2) {
+      // 视频笔记：检查是否有视频相关更新
+      const hasVideoUpdate = video !== undefined || video_url !== undefined || cover_url !== undefined;
+
+      if (hasVideoUpdate) {
+        // 获取原有视频记录
+        const [oldVideoRows] = await pool.execute('SELECT video_url, cover_url FROM post_videos WHERE post_id = ?', [postId.toString()]);
+        const oldVideoData = oldVideoRows.length > 0 ? oldVideoRows[0] : null;
+
+        let newVideoUrl = null;
+        let newCoverUrl = null;
+        let shouldCleanupVideo = false;
+
+        if (video && video.url) {
+          // 有完整的video对象，说明是新上传的视频
+          newVideoUrl = video.url;
+          newCoverUrl = video.coverUrl || null;
+          shouldCleanupVideo = oldVideoData && oldVideoData.video_url !== newVideoUrl;
+        } else if (video_url !== undefined) {
+          // 有分离的video_url字段
+          newVideoUrl = video_url;
+          newCoverUrl = cover_url !== undefined ? cover_url : (oldVideoData ? oldVideoData.cover_url : null);
+          shouldCleanupVideo = oldVideoData && oldVideoData.video_url !== newVideoUrl;
+        } else if (cover_url !== undefined && oldVideoData) {
+          // 仅更新封面，保持原视频URL不变
+          newVideoUrl = oldVideoData.video_url;
+          newCoverUrl = cover_url;
+          shouldCleanupVideo = false; // 仅更新封面，不清理视频文件
         }
-      }
 
-      // 添加新的@通知
-      for (const mentionedUserId of usersToAddNotification) {
-        try {
-          // 根据小石榴号查找用户的自增ID
-          const [userRows] = await pool.execute('SELECT id FROM users WHERE user_id = ?', [mentionedUserId]);
+        // 更新数据库记录
+        if (newVideoUrl) {
+          // 删除原有记录
+          await pool.execute('DELETE FROM post_videos WHERE post_id = ?', [postId.toString()]);
 
-          if (userRows.length > 0) {
-            const mentionedUserAutoId = userRows[0].id;
+          // 插入新记录
+          await pool.execute(
+            'INSERT INTO post_videos (post_id, video_url, cover_url) VALUES (?, ?, ?)',
+            [postId.toString(), newVideoUrl, newCoverUrl]
+          );
 
-            // 不给自己发通知
-            if (mentionedUserAutoId !== userId) {
-              // 创建@用户通知
-              const mentionNotificationData = NotificationHelper.createNotificationData({
-                userId: mentionedUserAutoId,
-                senderId: userId,
-                type: NotificationHelper.TYPES.MENTION,
-                targetId: postId
+          // 只有在视频URL发生变化时才清理旧视频文件
+          if (shouldCleanupVideo && oldVideoData) {
+            const oldVideoUrls = [oldVideoData.video_url].filter(url => url);
+            const oldCoverUrls = [oldVideoData.cover_url].filter(url => url && url !== newCoverUrl);
+
+            if (oldVideoUrls.length > 0 || oldCoverUrls.length > 0) {
+              // 异步清理文件，不阻塞响应
+              batchCleanupFiles(oldVideoUrls, oldCoverUrls).catch(error => {
+                console.error('清理废弃视频文件失败:', error);
               });
-
-              await NotificationHelper.insertNotification(pool, mentionNotificationData);
-
-              console.log('添加@通知 - 笔记ID: %s, 用户: %s', postId, mentionedUserId);
             }
           }
-        } catch (error) {
-          console.error('处理@用户通知失败 - 用户: %s:', mentionedUserId, error);
+        }
+      }
+    } else {
+      // 图文笔记：删除原有图片并插入新的
+      // 前端不一定回传描述（比如只改了个标题），先留一份原有的，没给就沿用，别把描述弄丢
+      const [oldImageRows] = await pool.execute(
+        'SELECT image_url, description FROM post_images WHERE post_id = ?', [postId.toString()]);
+      const oldDesc = new Map(oldImageRows.map(row => [row.image_url, row.description]));
+
+      await pool.execute('DELETE FROM post_images WHERE post_id = ?', [postId.toString()]);
+
+      if (images && images.length > 0) {
+        const validUrls = []
+
+        // 处理所有有效的URL
+        for (const imageUrl of images) {
+          if (imageUrl && typeof imageUrl === 'string') {
+            validUrls.push(imageUrl)
+          }
+        }
+
+        const descOf = req.body.imageDescriptions || {}
+
+        // 插入所有有效的图片URL
+        for (const imageUrl of validUrls) {
+          await pool.execute(
+            'INSERT INTO post_images (post_id, image_url, description) VALUES (?, ?, ?)',
+            [postId, imageUrl, descOf[imageUrl] || oldDesc.get(imageUrl) || null]
+          );
         }
       }
     }
+
+    // 获取原有标签列表（在删除前）
+    const [oldTagsResult] = await pool.execute(
+      'SELECT t.id, t.name FROM tags t JOIN post_tags pt ON t.id = pt.tag_id WHERE pt.post_id = ?',
+      [postId.toString()]
+    );
+    const oldTags = oldTagsResult.map(tag => tag.name);
+    const oldTagIds = new Map(oldTagsResult.map(tag => [tag.name, tag.id]));
+
+    // 新标签列表
+    const newTags = tags || [];
+
+    // 找出需要删除的标签（在旧标签中但不在新标签中）
+    const tagsToRemove = oldTags.filter(tagName => !newTags.includes(tagName));
+
+    // 找出需要新增的标签（在新标签中但不在旧标签中）
+    const tagsToAdd = newTags.filter(tagName => !oldTags.includes(tagName));
+
+    // 删除原有标签关联
+    await pool.execute('DELETE FROM post_tags WHERE post_id = ?', [postId.toString()]);
+
+    // 减少已删除标签的使用次数
+    for (const tagName of tagsToRemove) {
+      const tagId = oldTagIds.get(tagName);
+      if (tagId) {
+        await pool.execute('UPDATE tags SET use_count = GREATEST(use_count - 1, 0) WHERE id = ?', [tagId]);
+      }
+    }
+
+    // 处理新标签
+    if (newTags.length > 0) {
+      for (const tagName of newTags) {
+        // 检查标签是否存在，不存在则创建
+        let [tagRows] = await pool.execute('SELECT id FROM tags WHERE name = ?', [tagName]);
+        let tagId;
+
+        if (tagRows.length === 0) {
+          const [tagResult] = await pool.execute('INSERT INTO tags (name) VALUES (?)', [tagName]);
+          tagId = tagResult.insertId;
+        } else {
+          tagId = tagRows[0].id;
+        }
+
+        // 关联笔记和标签
+        await pool.execute('INSERT INTO post_tags (post_id, tag_id) VALUES (?, ?)', [postId, tagId]);
+
+        // 只对新增的标签增加使用次数（不在旧标签列表中的）
+        if (tagsToAdd.includes(tagName)) {
+          await pool.execute('UPDATE tags SET use_count = use_count + 1 WHERE id = ?', [tagId]);
+        }
+      }
+    }
+
+    // @用户通知统一在管理端审核通过时发送（见 routes/admin.js 的 posts-audit approve），此处不再处理
 
     console.log(`更新笔记成功 - 用户ID: ${userId}, 笔记ID: ${postId}`);
 

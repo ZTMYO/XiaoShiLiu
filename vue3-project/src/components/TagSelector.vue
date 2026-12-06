@@ -54,7 +54,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import SvgIcon from '@/components/SvgIcon.vue'
-import request from '@/api/request.js'
+import { getTags, getHotTags } from '@/api/tags.js'
 
 const props = defineProps({
   modelValue: {
@@ -118,7 +118,7 @@ const isAddButtonDisabled = computed(() => {
 const loadAllTags = async () => {
   try {
     loading.value = true
-    const response = await request.get('/tags')
+    const response = await getTags()
     if (response.success) {
       allTags.value = response.data
     }
@@ -131,7 +131,7 @@ const loadAllTags = async () => {
 
 const loadHotTags = async () => {
   try {
-    const response = await request.get('/tags/hot?limit=5')
+    const response = await getHotTags(5)
     if (response.success) {
       hotTags.value = response.data
     }

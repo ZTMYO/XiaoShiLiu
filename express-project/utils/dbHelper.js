@@ -203,11 +203,11 @@ async function cascadeDelete(cascadeRules, targetIds) {
   const ids = Array.isArray(targetIds) ? targetIds : [targetIds]
 
   for (const rule of cascadeRules) {
-    const { table, field } = rule
+    const { table, field, condition } = rule
     const placeholders = ids.map(() => '?').join(',')
 
     await pool.execute(
-      `DELETE FROM ${table} WHERE ${field} IN (${placeholders})`,
+      `DELETE FROM ${table} WHERE ${field} IN (${placeholders})${condition ? ' AND ' + condition : ''}`,
       ids
     )
   }

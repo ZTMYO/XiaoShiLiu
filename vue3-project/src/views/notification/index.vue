@@ -155,7 +155,8 @@ async function loadCommentsData(isLoadMore = false) {
         verified: item.from_verified || 0,
         action: item.title || '评论了你的笔记',
         time: formatTime(item.created_at),
-        content: isMentionPost ? '点击查看详情' : (item.comment_content || '原评论已删除'),
+        // 纯图片评论的 content 是空字符串（评论仍在），只有 JOIN 不到评论时才是 null
+        content: isMentionPost ? '点击查看详情' : item.comment_content === '' ? '[图片]' : (item.comment_content || '原评论已删除'),
         postImage: item.post_image || imagePlaceholder,
         target_id: item.target_id,
         commentId: item.comment_id, // 评论ID，用于回复和点赞
@@ -165,7 +166,8 @@ async function loadCommentsData(isLoadMore = false) {
         isRead,
         isFollowing: false,
         isReplyComment, // 是否为回复评论
-        parentCommentContent: item.parent_comment_content || (isReplyComment ? '原评论已删除' : '') // 被回复的评论内容
+        // 被回复的评论内容；同样是空字符串代表纯图片评论，只有 null 才是已删除
+        parentCommentContent: item.parent_comment_content === '' ? '[图片]' : (item.parent_comment_content || (isReplyComment ? '原评论已删除' : ''))
       }
     })
 
@@ -1073,7 +1075,7 @@ const handleCommentLike = async (item, willBeLiked) => {
       ? await commentApi.likeComment(commentId)
       : await commentApi.unlikeComment(commentId)
 
-    if (response.code === 200) {
+    if (response.success) {
       // 使用后端返回的准确数据更新store（如果有差异的话）
       if (response.data && response.data.likeCount !== undefined) {
         commentLikeStore.updateCommentLikeState(commentId, willBeLiked, response.data.likeCount)
