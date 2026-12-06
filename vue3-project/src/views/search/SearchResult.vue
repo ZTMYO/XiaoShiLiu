@@ -10,7 +10,7 @@ import WaterfallFlow from '@/components/WaterfallFlow.vue'
 import LoadingSpinner from '@/components/spinner/LoadingSpinner.vue'
 import SkeletonList from '@/components/skeleton/SkeletonList.vue'
 import SearchFloatingBtn from './components/SearchFloatingBtn.vue'
-import apiConfig from '@/config/api.js'
+import { searchApi } from '@/api/index.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -140,25 +140,21 @@ async function searchContent(type = 'all', page = 1, limit = 20) {
     }
 
     try {
-        const params = new URLSearchParams({
+        const params = {
             type,
-            page: page.toString(),
-            limit: limit.toString()
-        })
+            page,
+            limit
+        }
 
         if (keyword.value.trim()) {
-            params.append('keyword', keyword.value.trim())
+            params.keyword = keyword.value.trim()
         }
 
         if (selectedTag.value.trim()) {
-            params.append('tag', selectedTag.value.trim())
+            params.tag = selectedTag.value.trim()
         }
 
-        const response = await fetch(`${apiConfig.baseURL}/search?${params.toString()}`, {
-            headers: {
-                'Authorization': `Bearer ${localStorage.getItem('token')}`
-            }
-        }).then(res => res.json())
+        const response = await searchApi.search(params)
 
         // 竞态处理：如果不是最新的请求，直接丢弃结果
         if (searchId !== currentSearchId) {
@@ -166,7 +162,7 @@ async function searchContent(type = 'all', page = 1, limit = 20) {
             return
         }
 
-        if (response && response.code === 200 && response.data) {
+        if (response && response.success && response.data) {
             searchResults.value = response.data
 
             // 提取标签统计数据 - 始终优先使用后端返回的统计数据

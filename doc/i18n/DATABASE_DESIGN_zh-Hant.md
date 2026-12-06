@@ -2,12 +2,12 @@
 
 ## 概述
 
-資料庫名 `xiaoshiliu`，共 19 張表，涵蓋使用者、內容、社交互動與審核管理。表順序與編號與 [`init-database.sql`](../../express-project/scripts/init-database.sql) 保持一致，欄位變更請先改 SQL 再同步本文檔。
+資料庫名 `xiaoshiliu`，共 20 張表，涵蓋使用者、內容、社交互動與審核管理。表順序與編號與 [`init-database.sql`](../../express-project/scripts/init-database.sql) 保持一致，欄位變更請先改 SQL 再同步本文檔。
 
 - 字元集：`utf8mb4`
 - 排序規則：`utf8mb4_unicode_ci`
 - 儲存引擎：`InnoDB`
-- 更新時間：2026-09-27
+- 更新時間：2026-12-03
 
 ## 1. 使用者表 (users)
 
@@ -324,3 +324,17 @@
 **外鍵：** `reporter_id` → `users(id)` ON DELETE CASCADE
 
 **說明：** 同一使用者對同一內容僅可檢舉一次（透過 content_hash 去重）；確認違規後目標轉待審進入審核佇列：筆記置 `posts.status=2`、評論置 `comments.status=0`，並在 audit 表寫入 `type=3/4`、`source=2` 的記錄。
+
+## 20. 評論圖片表 (comment_images)
+
+| 欄位 | 類型 | 說明 |
+|------|------|------|
+| id | BIGINT | 主鍵，自增 |
+| comment_id | BIGINT | 評論 ID，外鍵關聯 comments |
+| image_url | VARCHAR(500) | 圖片 URL |
+
+**索引：** `PRIMARY KEY(id)`、`KEY idx_comment_id(comment_id)`
+
+**外鍵：** `comment_id` → `comments(id)` ON DELETE CASCADE
+
+**說明：** 評論圖片的關係儲存表，鏡像 `post_images`。評論建立時透過 `images` 欄位傳入圖片 URL 陣列寫入本表；評論列表/詳情查詢按 `comment_id` 批量組裝 `images` 陣列回傳。評論刪除時透過外鍵級聯自動清理。

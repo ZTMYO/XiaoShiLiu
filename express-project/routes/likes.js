@@ -129,6 +129,11 @@ router.delete('/', authenticateToken, async (req, res) => {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '缺少必要参数' });
     }
 
+    // target_type: 1=笔记, 2=评论
+    if (![1, 2].includes(parseInt(target_type))) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '无效的目标类型' });
+    }
+
     // 删除点赞记录
     const [result] = await pool.execute(
       'DELETE FROM likes WHERE user_id = ? AND target_type = ? AND target_id = ?',

@@ -136,7 +136,7 @@ import SvgIcon from '@/components/SvgIcon.vue'
 import ConfirmDialog from '../../components/ConfirmDialog.vue'
 import DropdownItem from '@/components/menu/DropdownItem.vue'
 import DropdownMenu from '@/components/menu/DropdownMenu.vue'
-import { apiConfig } from '@/config/api'
+import { adminApi } from '@/api/index.js'
 import { useAdminStore } from '@/stores/admin'
 import { useThemeStore } from '@/stores/theme'
 import { useConfirm } from './composables/useConfirm'
@@ -332,14 +332,12 @@ const auditBadgePaths = {
 const loadAuditBadge = async () => {
   if (!adminStore.token) return
   try {
-    const headers = { Authorization: `Bearer ${adminStore.token}` }
-    const responses = await Promise.all([
-      fetch(`${apiConfig.baseURL}/admin/posts-audit/stats`, { headers }),
-      fetch(`${apiConfig.baseURL}/admin/comments-audit/stats`, { headers }),
-      fetch(`${apiConfig.baseURL}/admin/audit/stats`, { headers }),
-      fetch(`${apiConfig.baseURL}/admin/reports/stats`, { headers })
+    const [postsResult, commentsResult, verificationsResult, reportsResult] = await Promise.all([
+      adminApi.getPostsAuditStats(),
+      adminApi.getCommentsAuditStats(),
+      adminApi.getAuditStats(),
+      adminApi.getReportStats()
     ])
-    const [postsResult, commentsResult, verificationsResult, reportsResult] = await Promise.all(responses.map(res => res.json()))
     auditBadge.value = {
       posts: postsResult?.data?.pending || 0,
       comments: commentsResult?.data?.pending || 0,

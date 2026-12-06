@@ -453,7 +453,6 @@ const resetFormData = () => {
   // 为笔记类型初始化必要的字段
   if (props.apiEndpoint === '/admin/posts') {
     newFormData.type = 1  // 默认图文笔记类型，确保图片上传字段可见
-    newFormData.image_urls = []
     newFormData.images = []
     newFormData.tags = []
   }
@@ -868,10 +867,8 @@ const editItem = async (item) => {
           newFormData[key] = Array.isArray(item[key]) ? item[key] : []
         }
       } else if (key === 'images') {
-        // 对于MultiImageUpload组件，将images数组设置为image_urls
-        const images = Array.isArray(item[key]) ? item[key] : []
-        newFormData['image_urls'] = images
-        // 不设置images字段，避免重复数据
+        // MultiImageUpload 的字段名就是 images，直接透传
+        newFormData[key] = Array.isArray(item[key]) ? item[key] : []
       } else {
         newFormData[key] = item[key]
       }

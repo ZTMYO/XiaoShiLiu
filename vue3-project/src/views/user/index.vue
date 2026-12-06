@@ -364,7 +364,7 @@ function handleCollect(data) {
 
     <div class="tab" ref="tabBarRef" v-if="userStore.isLoggedIn">
 
-      <div v-for="item in tabs" class="tab-item" :class="{ active: activeTab === item.name }"
+      <div v-for="item in tabs" :key="item.name" class="tab-item" :class="{ active: activeTab === item.name }"
         @click="onTabClick(item.name)">
         {{ item.label }}</div>
       <div class="tab-slider" :style="sliderStyle"></div>
@@ -372,7 +372,7 @@ function handleCollect(data) {
 
     <div class="fixedTab" :class="{ hidden: scrollY < 300 }" ref="fixedTabBarRef" v-if="userStore.isLoggedIn">
 
-      <div v-for="item in tabs" class="tab-item" :class="{ active: activeTab === item.name }"
+      <div v-for="item in tabs" :key="item.name" class="tab-item" :class="{ active: activeTab === item.name }"
         @click="onTabClick(item.name)">
         {{ item.label }}</div>
       <div class="tab-slider" :style="fixedSliderStyle"></div>

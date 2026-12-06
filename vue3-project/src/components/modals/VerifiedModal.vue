@@ -137,7 +137,7 @@ import SvgIcon from '@/components/SvgIcon.vue'
 import VerifiedBadge from '@/components/VerifiedBadge.vue'
 import ContentEditableInput from '@/components/ContentEditableInput.vue'
 import { useScrollLock } from '@/composables/useScrollLock'
-import { useUserStore } from '@/stores/user'
+import { userApi } from '@/api/index.js'
 
 const emit = defineEmits(['close'])
 
@@ -146,9 +146,6 @@ const $message = inject('$message')
 
 // 滚动锁定
 const { lock, unlock } = useScrollLock()
-
-// 用户信息
-const userStore = useUserStore()
 
 // 动画状态
 const isAnimating = ref(false)
@@ -231,14 +228,9 @@ const showForm = computed(() => {
 const fetchVerificationStatus = async () => {
   try {
     statusLoading.value = true
-    const response = await fetch('/api/users/verification/status', {
-      headers: {
-        'Authorization': `Bearer ${userStore.token}`
-      }
-    })
-    const result = await response.json()
+    const result = await userApi.getVerificationStatus()
 
-    if (result.code === 200) {
+    if (result.success) {
       verificationStatus.value = result.data
     }
   } catch (error) {
@@ -349,18 +341,9 @@ const handleSubmitVerification = async () => {
       }
     }
 
-    const response = await fetch('/api/users/verification', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${userStore.token}`
-      },
-      body: JSON.stringify(requestBody)
-    })
+    const result = await userApi.submitVerification(requestBody)
 
-    const result = await response.json()
-
-    if (result.code === 200 || result.success) {
+    if (result.success) {
       $message.success('认证申请提交成功，请耐心等待审核')
 
       // 重置表单
@@ -399,17 +382,9 @@ const handleRevokeVerification = async () => {
   revokeLoading.value = true
 
   try {
-    const response = await fetch('/api/users/verification/revoke', {
-      method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${userStore.token}`
-      }
-    })
+    const result = await userApi.revokeVerification()
 
-    const result = await response.json()
-
-    if (result.code === 200 || result.success) {
+    if (result.success) {
       $message.success('认证申请已撤回')
       // 重新获取认证状态
       await fetchVerificationStatus()

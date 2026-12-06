@@ -110,7 +110,7 @@
 
 原始碼檔案頭部的作者與倉庫資訊（`@author`、`@github`）及文檔、README、下載頁中的 GitHub 倉庫連結，二次開發時請替換為你自己的資訊：
 
-- `express-project/app.js`、`vue3-project/src/main.js`、`vue3-project/vite.config.js` 的檔案頭註解
+- `express-project/app.js`、`express-project/server.js`、`vue3-project/src/main.js`、`vue3-project/vite.config.js` 的檔案頭註解
 - `README.md`、`vue3-project/src/views/doc/index.vue`、`vue3-project/src/views/download/index.vue` 中的 `GITHUB_URL`
 - [OVERVIEW.md](OVERVIEW_zh-Hant.md) 等文檔中指向原倉庫的「原檔案」連結
 
