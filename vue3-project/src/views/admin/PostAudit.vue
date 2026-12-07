@@ -40,8 +40,11 @@
                 <div class="queue-title">{{ item.title || '无标题' }}</div>
               </div>
               <div class="queue-meta">{{ item.nickname || '匿名用户' }} · {{ formatTime(item.created_at) }}</div>
-              <div v-if="item.type === 2 || item.report_reason" class="queue-badges">
+              <div v-if="item.type === 2 || item.report_reason || item.report_ai_verdict" class="queue-badges">
                 <span v-if="item.report_reason" class="badge report">举报 · {{ item.report_reason }}</span>
+                <span v-if="item.report_ai_verdict" class="badge ai" :class="aiVerdictClass(item.report_ai_verdict)">
+                  {{ aiVerdictLabel(item.report_ai_verdict) }}
+                </span>
                 <span v-if="item.type === 2" class="badge muted">视频</span>
               </div>
             </div>
@@ -99,10 +102,16 @@
               <div class="section-title">举报信息</div>
               <div class="reason-row">
                 <span class="report-tag">{{ detail.report_reason }}</span>
+                <span v-if="detail.report_ai_verdict" class="badge ai" :class="aiVerdictClass(detail.report_ai_verdict)">
+                  {{ aiVerdictLabel(detail.report_ai_verdict) }}
+                </span>
               </div>
               <p v-if="detail.report_detail" class="report-note">{{ detail.report_detail }}</p>
               <p v-if="detail.report_handle_note" class="report-note">处理备注：{{ detail.report_handle_note }}</p>
             </section>
+
+            <AiAuditResult v-if="detail.ai_verdict || aiLoading" :verdict="detail.ai_verdict"
+              :confidence="detail.ai_confidence" :reason="detail.ai_reason" :loading="aiLoading" />
 
             <section class="detail-section">
               <div class="section-title">正文</div>
@@ -132,6 +141,10 @@
           </div>
 
           <footer class="detail-actions">
+            <button class="btn btn-outline" :disabled="acting || aiLoading" @click="runAiAudit">
+              <SvgIcon name="magic" width="15" height="15" color="currentColor" />
+              {{ aiLoading ? 'AI 评估中...' : 'AI 评估' }}
+            </button>
             <button class="btn btn-success" :disabled="acting" @click="runAction('approve')">
               <SvgIcon name="passed" width="15" height="15" color="currentColor" />
               审核通过
@@ -164,13 +177,14 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import SvgIcon from '@/components/SvgIcon.vue'
+import AiAuditResult from './components/AiAuditResult.vue'
 import MessageToast from '@/components/MessageToast.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { apiConfig } from '@/config/api'
 import { formatTime } from '@/utils/timeFormat'
 import { toPlainText, splitByViolationWords } from '@/utils/auditHighlight'
 
-defineEmits(['closeFilter'])
+const emit = defineEmits(['audit-processed'])
 
 const items = ref([])
 const pagination = reactive({ page: 1, limit: 20, total: 0, pages: 0 })
@@ -179,6 +193,7 @@ const filters = reactive({ diagnosis: '', keyword: '', user_display_id: '' })
 const loading = ref(false)
 const detailLoading = ref(false)
 const acting = ref(false)
+const aiLoading = ref(false)
 const activeId = ref(null)
 const detail = ref(null)
 const previewImage = ref('')
@@ -239,6 +254,12 @@ const hasDiagnosis = (item) => {
 
 const statusLabel = (status) => ({ 0: '已发布', 1: '草稿', 2: '待审核', 3: '未过审' }[Number(status)] || '未知')
 const statusClass = (status) => ({ 0: 'published', 1: 'draft', 2: 'pending', 3: 'rejected' }[Number(status)] || '')
+const aiVerdictLabel = (verdict) => ({
+  violation: 'AI 支持举报',
+  clean: 'AI 不支持举报',
+  uncertain: 'AI 存疑'
+}[verdict] || '')
+const aiVerdictClass = (verdict) => verdict || ''
 
 async function loadList(showLoading = true) {
   if (showLoading) loading.value = true
@@ -322,6 +343,32 @@ function changePage(offset) {
   loadList()
 }
 
+async function runAiAudit() {
+  if (!detail.value || aiLoading.value) return
+  aiLoading.value = true
+  try {
+    const data = await readJson(await fetch(`${apiConfig.baseURL}/admin/ai/audit`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ target_type: 1, target_id: detail.value.id })
+    }))
+    Object.assign(detail.value, {
+      ai_verdict: data.verdict,
+      ai_risk: data.risk,
+      ai_confidence: data.confidence,
+      ai_reason: data.reason,
+      ai_evidence: data.evidence,
+      ai_model: data.model,
+      ai_reviewed_at: new Date().toISOString()
+    })
+    showMessage('AI 评估完成')
+  } catch (error) {
+    showMessage(error.message || 'AI 评估失败', 'error')
+  } finally {
+    aiLoading.value = false
+  }
+}
+
 function confirmAction(type) {
   if (!detail.value) return
   confirmType.value = type
@@ -348,6 +395,7 @@ async function runAction(type) {
 
     showMessage(type === 'approve' ? '审核通过' : type === 'reject' ? '已拒绝' : '已删除')
     removeCurrent(id)
+    emit('audit-processed')
   } catch (error) {
     showMessage(error.message || '操作失败', 'error')
   } finally {
@@ -546,6 +594,26 @@ onMounted(() => loadList())
 }
 
 .badge.report {
+  color: #b26a00;
+  background: rgba(255, 159, 10, 0.12);
+}
+
+.badge.ai {
+  color: var(--text-color-tertiary);
+  background: var(--bg-color-secondary);
+}
+
+.badge.ai.violation {
+  color: #ff4d4f;
+  background: rgba(255, 77, 79, 0.12);
+}
+
+.badge.ai.clean {
+  color: #1f9d55;
+  background: rgba(31, 157, 85, 0.1);
+}
+
+.badge.ai.uncertain {
   color: #b26a00;
   background: rgba(255, 159, 10, 0.12);
 }

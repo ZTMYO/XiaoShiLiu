@@ -13,6 +13,7 @@ const {
 const { extractMentionedUsers, hasMentions } = require('../utils/mentionParser')
 const NotificationHelper = require('../utils/notificationHelper')
 const { getAiSettings, updateAiSettings } = require('../services/aiSettings')
+const { evaluateContent } = require('../services/aiAudit')
 const { enqueueImageDescriptions, clearImageDescriptionJobs } = require('../services/imageDescriptionJobs')
 const { markPostIndexDirty } = require('../services/indexJobs')
 const { findSensitiveWords, findSensitiveWordMatches } = require('../scripts/local-sensitive-word-check')
@@ -512,6 +513,8 @@ const postsCrudConfig = {
         SELECT p.id, p.user_id, p.title, p.content, p.type, p.category_id, c.name as category,
                p.view_count, p.like_count, p.collect_count, p.comment_count,
                p.status, p.created_at,
+               p.updated_at,
+               p.ai_verdict, p.ai_risk, p.ai_confidence, p.ai_reason, p.ai_evidence, p.ai_model, p.ai_reviewed_at,
                u.nickname, u.avatar as user_avatar, COALESCE(u.user_id, CONCAT('user', LPAD(u.id, 3, '0'))) as user_display_id
         FROM posts p
         LEFT JOIN users u ON p.user_id = u.id
@@ -557,20 +560,32 @@ const postsCrudConfig = {
       post.tags = tags
       post.diagnosis = diagnosePost(post)
 
-      // 举报转入审核的内容，把最近一次确认违规的举报信息一并带回
-      const [reportRows] = await pool.execute(
-        `SELECT id, reason, detail, handle_note, handled_at
-         FROM reports
-         WHERE target_type = 1 AND target_id = ? AND status = 1
-         ORDER BY id DESC
-         LIMIT 1`,
+      // 只有当前最新审核周期来自举报时，才展示举报信息；用户整改后重新提交会开启新周期
+      const [latestAudit] = await pool.execute(
+        'SELECT source FROM audit WHERE type = 3 AND target_id = ? ORDER BY id DESC LIMIT 1',
         [String(postId)]
       )
+      let reportRows = []
+      if (latestAudit.length && latestAudit[0].source === 2) {
+        [reportRows] = await pool.execute(
+          `SELECT id, reason, detail, handle_note, handled_at,
+                  ai_verdict, ai_confidence, ai_reason, ai_evidence
+           FROM reports
+           WHERE target_type = 1 AND target_id = ? AND status = 1
+           ORDER BY id DESC
+           LIMIT 1`,
+          [String(postId)]
+        )
+      }
       if (reportRows.length) {
         post.report_id = reportRows[0].id
         post.report_reason = reportRows[0].reason
         post.report_detail = reportRows[0].detail
         post.report_handle_note = reportRows[0].handle_note
+        post.report_ai_verdict = reportRows[0].ai_verdict
+        post.report_ai_confidence = reportRows[0].ai_confidence
+        post.report_ai_reason = reportRows[0].ai_reason
+        post.report_ai_evidence = reportRows[0].ai_evidence
       }
 
       // 最近审核记录（只取本笔记）
@@ -712,14 +727,22 @@ const postsCrudConfig = {
         SELECT p.id, p.user_id, p.title, p.content, p.type, p.category_id, c.name as category,
                p.view_count, p.like_count, p.collect_count, p.comment_count,
                p.status, p.created_at,
+               p.ai_verdict, p.ai_risk, p.ai_confidence, p.ai_reason, p.ai_evidence, p.ai_reviewed_at,
                rep.id AS report_id, rep.reason AS report_reason,
                rep.detail AS report_detail, rep.handle_note AS report_handle_note,
+               rep.ai_verdict AS report_ai_verdict, rep.ai_confidence AS report_ai_confidence,
+               rep.ai_reason AS report_ai_reason, rep.ai_evidence AS report_ai_evidence,
                u.nickname, COALESCE(u.user_id, CONCAT('user', LPAD(u.id, 3, '0'))) as user_display_id
         FROM posts p
         LEFT JOIN users u ON p.user_id = u.id
         LEFT JOIN categories c ON p.category_id = c.id
+        LEFT JOIN audit latest_audit ON latest_audit.id = (
+          SELECT MAX(a.id) FROM audit a
+          WHERE a.type = 3 AND a.target_id = p.id
+        )
         LEFT JOIN (
-          SELECT r.target_id, r.id, r.reason, r.detail, r.handle_note
+          SELECT r.target_id, r.id, r.reason, r.detail, r.handle_note, r.handled_at,
+                 r.ai_verdict, r.ai_confidence, r.ai_reason, r.ai_evidence
           FROM reports r
           JOIN (
             SELECT target_id, MAX(id) AS id
@@ -727,7 +750,7 @@ const postsCrudConfig = {
             WHERE target_type = 1 AND status = 1
             GROUP BY target_id
           ) latest ON latest.id = r.id
-        ) rep ON rep.target_id = p.id
+        ) rep ON rep.target_id = p.id AND latest_audit.source = 2
         ${whereClause}
         ${orderClause}
         LIMIT ? OFFSET ?
@@ -1142,15 +1165,19 @@ const commentsCrudConfig = {
         SELECT c.id, c.content, c.parent_id, c.like_count, c.created_at, c.status, c.is_pinned,
                c.user_id, u.nickname, u.avatar as user_avatar, u.location as user_location,
                u.verified, u.id as user_auto_id,
+               c.ai_verdict, c.ai_risk, c.ai_confidence, c.ai_reason, c.ai_evidence, c.ai_reviewed_at,
                rep.id AS report_id, rep.reason AS report_reason,
                rep.detail AS report_detail, rep.handle_note AS report_handle_note,
+               rep.ai_verdict AS report_ai_verdict, rep.ai_confidence AS report_ai_confidence,
+               rep.ai_reason AS report_ai_reason, rep.ai_evidence AS report_ai_evidence,
                COALESCE(u.user_id, CONCAT('user', LPAD(u.id, 3, '0'))) as user_display_id,
                p.id as post_id, p.title as post_title
         FROM comments c
         LEFT JOIN users u ON c.user_id = u.id
         LEFT JOIN posts p ON c.post_id = p.id
         LEFT JOIN (
-          SELECT r.target_id, r.id, r.reason, r.detail, r.handle_note
+          SELECT r.target_id, r.id, r.reason, r.detail, r.handle_note,
+                 r.ai_verdict, r.ai_confidence, r.ai_reason, r.ai_evidence
           FROM reports r
           JOIN (
             SELECT target_id, MAX(id) AS id
@@ -3380,6 +3407,14 @@ router.get('/reports', adminAuth, async (req, res) => {
         r.handle_note,
         r.created_at,
         r.handled_at,
+        r.ai_verdict,
+        r.ai_risk,
+        r.ai_confidence,
+        r.ai_reason,
+        r.ai_evidence,
+        r.ai_model,
+        r.ai_reviewed_at,
+        r.ai_status,
         ru.user_id AS reporter_display_id,
         ru.nickname AS reporter_nickname,
         ru.avatar AS reporter_avatar,
@@ -3467,6 +3502,8 @@ router.get('/reports/:id', adminAuth, async (req, res) => {
     const [reportRows] = await pool.execute(
       `SELECT r.id, r.reporter_id, r.target_type, r.target_id, r.reason, r.detail,
               r.status, r.handle_note, r.created_at, r.handled_at,
+              r.ai_verdict, r.ai_risk, r.ai_confidence, r.ai_reason, r.ai_evidence, r.ai_model,
+              r.ai_reviewed_at, r.ai_status,
               ru.user_id AS reporter_display_id, ru.nickname AS reporter_nickname,
               ru.avatar AS reporter_avatar
        FROM reports r
@@ -3635,6 +3672,54 @@ router.get('/ai/settings', adminAuth, async (req, res) => {
       message: error.code === 'ER_NO_SUCH_TABLE'
         ? 'system_settings 表不存在，请先执行数据库迁移'
         : '读取 AI 配置失败'
+    })
+  }
+})
+
+// AI 审核：人工在审核详情里按需触发；举报工单可带 report_id 复核举报理由
+router.post('/ai/audit', adminAuth, async (req, res) => {
+  try {
+    const targetType = parseInt(req.body?.target_type)
+    const targetId = parseInt(req.body?.target_id)
+    const reportId = req.body?.report_id ? parseInt(req.body.report_id) : null
+
+    if (![1, 2].includes(targetType) || !targetId) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
+        code: RESPONSE_CODES.VALIDATION_ERROR,
+        message: '无效的审核目标'
+      })
+    }
+
+    if (reportId) {
+      const [rows] = await pool.execute(
+        'SELECT id FROM reports WHERE id = ? AND target_type = ? AND target_id = ?',
+        [String(reportId), targetType, String(targetId)]
+      )
+      if (!rows.length) {
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({
+          code: RESPONSE_CODES.VALIDATION_ERROR,
+          message: '举报工单与目标不匹配'
+        })
+      }
+    }
+
+    const result = await evaluateContent({
+      targetType,
+      targetId,
+      reportId,
+      source: 'manual'
+    })
+
+    res.json({
+      code: RESPONSE_CODES.SUCCESS,
+      message: 'AI 评估完成',
+      data: result
+    })
+  } catch (error) {
+    console.error('AI 审核评估失败:', error)
+    res.status(HTTP_STATUS.BAD_REQUEST).json({
+      code: RESPONSE_CODES.ERROR,
+      message: error.message || 'AI 审核评估失败'
     })
   }
 })

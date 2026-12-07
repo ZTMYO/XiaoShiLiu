@@ -8,15 +8,18 @@ const {
   pool,
   features,
   rag,
+  aiAudit,
   loadRuntimeSettings,
   FEATURE_SETTING_KEYS,
-  RAG_SETTING_KEYS
+  RAG_SETTING_KEYS,
+  AI_AUDIT_SETTING_KEYS
 } = require('../config/config');
 
 function cloneSettings() {
   return {
     features: { ...features },
-    rag: { ...rag }
+    rag: { ...rag },
+    auditRules: aiAudit.rules || ''
   };
 }
 
@@ -195,6 +198,14 @@ function normalizeSettings(payload) {
       }
       updates.push({ key: RAG_SETTING_KEYS.topK, value: String(Math.floor(topK)) });
     }
+  }
+
+  if (payload && payload.auditRules !== undefined) {
+    if (typeof payload.auditRules !== 'string') {
+      return { ok: false, message: '审核规则必须是文本' };
+    }
+    const rules = payload.auditRules.trim().slice(0, 1000);
+    updates.push({ key: AI_AUDIT_SETTING_KEYS.rules, value: rules });
   }
 
   return { ok: true, updates };

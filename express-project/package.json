@@ -10,7 +10,8 @@
         "test": "node --test",
         "generate-data": "node scripts/generate-data.js",
         "init-db": "node scripts/init-database.js",
-        "migrate-image-description": "node scripts/migrate-image-description.js"
+        "migrate-image-description": "node scripts/migrate-image-description.js",
+        "migrate-ai-audit": "node scripts/migrate-ai-audit.js"
     },
     "dependencies": {
         "@aws-sdk/client-s3": "^3.888.0",

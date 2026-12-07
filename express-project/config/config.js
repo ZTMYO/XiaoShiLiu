@@ -61,6 +61,20 @@ const config = {
     inputPricePer1K: Number(process.env.IMAGE_DESC_INPUT_PRICE_PER_1K || 0),
     outputPricePer1K: Number(process.env.IMAGE_DESC_OUTPUT_PRICE_PER_1K || 0)
   },
+  // AI 审核：按需文本评估，默认复用图片描述 provider，不保存 Key
+  aiAudit: {
+    baseUrl: process.env.AI_AUDIT_BASE_URL || process.env.IMAGE_DESC_BASE_URL || '',
+    apiKey: process.env.AI_AUDIT_API_KEY || process.env.IMAGE_DESC_API_KEY || '',
+    model: process.env.AI_AUDIT_MODEL || process.env.IMAGE_DESC_MODEL || '',
+    reasoningEffort: process.env.AI_AUDIT_REASONING_EFFORT || 'low',
+    timeoutMs: parseInt(process.env.AI_AUDIT_TIMEOUT_MS) || 60000,
+    maxTokens: parseInt(process.env.AI_AUDIT_MAX_TOKENS) || 1500,
+    promptVersion: process.env.AI_AUDIT_PROMPT_VERSION || 'v1',
+    session: process.env.AI_AUDIT_SESSION || 'zs-ai-audit',
+    rules: '',
+    inputPricePer1K: Number(process.env.AI_AUDIT_INPUT_PRICE_PER_1K || process.env.IMAGE_DESC_INPUT_PRICE_PER_1K || 0),
+    outputPricePer1K: Number(process.env.AI_AUDIT_OUTPUT_PRICE_PER_1K || process.env.IMAGE_DESC_OUTPUT_PRICE_PER_1K || 0)
+  },
   // 限流配置（按真实客户端 IP 计数）
   rateLimit: {
     // 通用 API：15 分钟 500 次
@@ -284,6 +298,10 @@ const RAG_SETTING_KEYS = {
   topK: 'rag_top_k'
 };
 
+const AI_AUDIT_SETTING_KEYS = {
+  rules: 'ai_audit_rules'
+};
+
 async function loadRuntimeSettings() {
   try {
     const [rows] = await pool.query('SELECT setting_key, setting_value FROM system_settings');
@@ -311,6 +329,11 @@ async function loadRuntimeSettings() {
       config.rag.topK = Math.min(Math.floor(topK), 50);
     }
 
+    const rules = values.get(AI_AUDIT_SETTING_KEYS.rules);
+    if (typeof rules === 'string') {
+      config.aiAudit.rules = rules.slice(0, 1000);
+    }
+
     return true;
   } catch (error) {
     if (error.code !== 'ER_NO_SUCH_TABLE') {
@@ -325,5 +348,6 @@ module.exports = {
   pool,
   loadRuntimeSettings,
   FEATURE_SETTING_KEYS,
-  RAG_SETTING_KEYS
+  RAG_SETTING_KEYS,
+  AI_AUDIT_SETTING_KEYS
 };

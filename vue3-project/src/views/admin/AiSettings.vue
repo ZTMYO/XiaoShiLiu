@@ -101,6 +101,19 @@
         </section>
       </div>
 
+      <section class="panel rules-panel">
+        <div class="panel-head">
+          <div>
+            <h3>站点补充审核规则</h3>
+          </div>
+        </div>
+        <div class="panel-body">
+          <textarea v-model="form.auditRules" class="rules-input" maxlength="1000" rows="5"
+            placeholder="例如：禁止发布引流到其他平台的内容，包括微信号、二维码、诱导私信等。"></textarea>
+          <div class="rules-count">{{ form.auditRules.length }}/1000</div>
+        </div>
+      </section>
+
       <section class="panel records-panel">
         <div class="panel-head">
           <div>
@@ -174,7 +187,8 @@ const form = ref({
     serviceUrl: 'http://127.0.0.1:5175',
     timeoutMs: 15000,
     topK: 50
-  }
+  },
+  auditRules: ''
 })
 
 const service = ref({ ok: false, ready: false, message: '' })
@@ -221,6 +235,7 @@ async function load(showLoading = true) {
 
     form.value.features = { ...form.value.features, ...(data.features || {}) }
     form.value.rag = { ...form.value.rag, ...(data.rag || {}) }
+    form.value.auditRules = data.auditRules || ''
     service.value = data.service || { ok: false, ready: false, message: '没有返回服务状态' }
     stats.value = data.stats || stats.value
   } catch (err) {
@@ -240,7 +255,8 @@ async function save() {
       headers: authHeaders(),
       body: JSON.stringify({
         features: form.value.features,
-        rag: form.value.rag
+        rag: form.value.rag,
+        auditRules: form.value.auditRules
       })
     })
     const data = await readJson(response)
@@ -631,6 +647,37 @@ onMounted(load)
 
 .records-panel {
   margin-bottom: 0;
+}
+
+.rules-panel {
+  margin-top: 16px;
+}
+
+.rules-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 120px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color-primary);
+  border-radius: 8px;
+  background: var(--bg-color-primary);
+  color: var(--text-color-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.65;
+  resize: vertical;
+  outline: none;
+}
+
+.rules-input:focus {
+  border-color: var(--primary-color);
+}
+
+.rules-count {
+  margin-top: 4px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--text-color-quaternary);
 }
 
 .record-summary {

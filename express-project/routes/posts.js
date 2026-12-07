@@ -1105,9 +1105,17 @@ router.put('/:id', authenticateToken, async (req, res) => {
 
     // 更新笔记基本信息；状态由接口决定，编辑后的发布内容重新进入待审核
     await pool.execute(
-      'UPDATE posts SET title = ?, content = ?, category_id = ?, status = ? WHERE id = ?',
+      'UPDATE posts SET title = ?, content = ?, category_id = ?, status = ?, ai_verdict = NULL, ai_risk = NULL, ai_confidence = NULL, ai_reason = NULL, ai_evidence = NULL, ai_model = NULL, ai_reviewed_at = NULL WHERE id = ?',
       [title || '', sanitizedContent, category_id || null, status.toString(), postId.toString()]
     );
+
+    // 用户整改后重新提交会开启新的审核周期，旧举报信息不再挂到本轮队列
+    if (status === POST_STATUS_PENDING) {
+      await pool.execute(
+        'INSERT INTO audit (type, target_id, status) VALUES (?, ?, ?)',
+        [3, postId, 0]
+      );
+    }
 
     // 根据笔记类型处理媒体文件
     if (postType === 2) {
@@ -1323,9 +1331,17 @@ router.put('/drafts/:id', authenticateToken, async (req, res) => {
 
     // 更新笔记基本信息；状态由接口决定，编辑后的发布内容重新进入待审核
     await pool.execute(
-      'UPDATE posts SET title = ?, content = ?, category_id = ?, status = ? WHERE id = ?',
+      'UPDATE posts SET title = ?, content = ?, category_id = ?, status = ?, ai_verdict = NULL, ai_risk = NULL, ai_confidence = NULL, ai_reason = NULL, ai_evidence = NULL, ai_model = NULL, ai_reviewed_at = NULL WHERE id = ?',
       [title || '', sanitizedContent, category_id || null, status.toString(), postId.toString()]
     );
+
+    // 用户整改后重新提交会开启新的审核周期，旧举报信息不再挂到本轮队列
+    if (status === POST_STATUS_PENDING) {
+      await pool.execute(
+        'INSERT INTO audit (type, target_id, status) VALUES (?, ?, ?)',
+        [3, postId, 0]
+      );
+    }
 
     // 根据笔记类型处理媒体文件
     if (postType === 2) {
