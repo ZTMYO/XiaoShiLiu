@@ -5,9 +5,9 @@ import router from '@/router'
 
 // 检测是否为移动设备
 function isMobileDevice() {
-  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || 
-         ('ontouchstart' in window) || 
-         (navigator.maxTouchPoints > 0)
+  // 仅根据输入设备能力判断：主输入设备不支持悬停时才视为触屏设备
+  // 避免 Windows 触屏电脑等具备鼠标/触控板的桌面设备被误判
+  return window.matchMedia('(hover: none)').matches
 }
 
 // 用户信息卡片悬停指令
