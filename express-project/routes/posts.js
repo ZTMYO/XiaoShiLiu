@@ -954,14 +954,14 @@ router.get('/:id/comments', optionalAuth, async (req, res) => {
         likedCommentIds = new Set(likes.map(l => l.target_id.toString()));
       }
 
-      // 批量获取子评论数量（与列表可见性规则保持一致）
+      // 批量获取回复数量（按 root_id 统计所有层级的回复，与可见性规则保持一致）
       const [replyCounts] = await pool.query(
-        'SELECT parent_id, COUNT(*) as count FROM comments WHERE parent_id IN (?) AND (status = 1 OR (user_id = ? AND status IN (0, 2))) GROUP BY parent_id',
+        'SELECT root_id, COUNT(*) as count FROM comments WHERE root_id IN (?) AND (status = 1 OR (user_id = ? AND status IN (0, 2))) GROUP BY root_id',
         [commentIds, currentUserId]
       );
       const replyCountMap = {};
       replyCounts.forEach(r => {
-        replyCountMap[r.parent_id] = r.count;
+        replyCountMap[r.root_id] = r.count;
       });
 
       // 批量获取评论图片，按 comment_id 组装

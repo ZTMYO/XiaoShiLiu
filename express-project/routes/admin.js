@@ -1035,12 +1035,16 @@ const commentsCrudConfig = {
       return { isValid: false, message: '笔记不存在' }
     }
 
-    // 如果是回复评论，检查父评论存在且属于同一笔记
+    // 如果是回复评论，检查父评论存在且属于同一笔记，并补写所属根评论
     if (parent_id) {
-      const [parentResult] = await pool.execute('SELECT id FROM comments WHERE id = ? AND post_id = ?',[String(parent_id), String(post_id)])
+      const [parentResult] = await pool.execute('SELECT id, root_id FROM comments WHERE id = ? AND post_id = ?',[String(parent_id), String(post_id)])
       if (parentResult.length === 0) {
         return { isValid: false, message: '父评论不存在或不属于该笔记' }
       }
+      data.root_id = parentResult[0].root_id || parentResult[0].id
+    } else {
+      // 顶级评论的 root_id 必须为空，避免请求体注入破坏不变量（顶层评论不应计入任何根的回复）
+      delete data.root_id
     }
 
     return { isValid: true }

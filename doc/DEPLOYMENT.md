@@ -120,13 +120,16 @@ npm run generate-data  # 生成示例数据（可选）
 npm start              # 启动服务，默认 http://localhost:3001
 ```
 
-已有数据库升级（新增图片描述状态与任务表）：
+已有数据库升级（新增图片描述状态与任务表、评论回复 root_id）：
 
 ```bash
-npm run migrate-image-description
+npm run migrate-image-description   # 图片描述字段与任务表
+npm run migrate-comment-root-id     # 评论 root_id 字段、索引并回填历史回复（幂等）
 ```
 
-> 数据库相关脚本都在 `express-project/scripts/` 下：`init-database.js`（建库建表）、`init-database.sql`（纯 SQL 版，可直接在 MySQL 客户端执行）、`migrate-image-description.js`（已有库补图片描述字段/任务表）、`generate-data.js`（生成示例数据）、`update-sample-images.js`（刷新示例图链接）。
+> 评论 `root_id` 是评论接口的必需字段：升级已有数据库时，务必先执行 `migrate-comment-root-id`，再启动新版本后端；Docker 部署对应命令为 `docker compose exec backend node scripts/migrate-comment-root-id.js`。
+
+> 数据库相关脚本都在 `express-project/scripts/` 下：`init-database.js`（建库建表）、`init-database.sql`（纯 SQL 版，可直接在 MySQL 客户端执行）、`migrate-image-description.js`（已有库补图片描述字段/任务表）、`migrate-comment-root-id.js`（已有库补评论 root_id 并回填历史回复）、`generate-data.js`（生成示例数据）、`update-sample-images.js`（刷新示例图链接）。
 
 ### 3. 前端配置
 

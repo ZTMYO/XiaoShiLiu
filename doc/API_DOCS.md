@@ -2091,13 +2091,13 @@ Content-Type: application/json
 **路径参数**:
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| id | int | 是 | 评论ID |
+| id | int | 是 | 根评论ID（必须是顶级评论，回复按 `root_id` 归并到它） |
 
 **请求参数**:
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | page | int | 否 | 页码，默认1 |
-| limit | int | 否 | 每页数量，默认10 |
+| limit | int | 否 | 每页数量，默认20 |
 
 **响应示例**:
 ```json
@@ -2114,9 +2114,11 @@ Content-Type: application/json
         "user_avatar": "https://img.example.com/avatar2.jpg",
         "verified": 0,
         "parent_id": 1,
+        "root_id": 1,
         "created_at": "2025-08-30T01:00:00.000Z",
         "images": ["https://img.example.com/reply1.jpg"],
-        "liked": false
+        "liked": false,
+        "reply_to_nickname": "用户1"
       }
     ],
     "pagination": {
@@ -2131,6 +2133,8 @@ Content-Type: application/json
 
 **说明**:
 - 列表字段名为 `comments`，与 `GET /api/posts/:id/comments` 保持一致
+- 返回该根评论下**所有层级**的回复，按 `root_id` 归并后扁平分页：`parent_id` 是直接回复对象，`root_id` 是所属顶级评论 ID
+- `reply_to_nickname` 为被回复者昵称（父评论缺失时为 `null`）
 - `images` 为回复图片 URL 数组（来自 `comment_images` 表），无图片时为空数组
 
 ### 4. 删除评论

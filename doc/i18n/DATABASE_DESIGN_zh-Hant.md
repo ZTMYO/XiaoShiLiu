@@ -182,17 +182,18 @@
 | post_id | BIGINT | 筆記 ID，外鍵關聯 posts |
 | user_id | BIGINT | 評論使用者 ID，外鍵關聯 users |
 | parent_id | BIGINT | 父評論 ID，回覆評論時使用，可為空 |
+| root_id | BIGINT | 所屬根評論 ID，頂級評論為空，回覆指向所屬頂級評論（用於按根評論分頁展開回覆） |
 | content | TEXT | 評論內容 |
 | like_count | INT | 按讚數，預設 0 |
 | is_pinned | TINYINT(1) | 是否置頂：0-否，1-是，預設 0 |
 | status | TINYINT(1) | 評論狀態：0-待審核，1-正常顯示，2-審核未通過，預設 1 |
 | created_at | TIMESTAMP | 評論時間 |
 
-**索引：** `PRIMARY KEY(id)`、`KEY idx_post_id(post_id)`、`KEY idx_user_id(user_id)`、`KEY idx_parent_id(parent_id)`、`KEY idx_status(status)`、`KEY idx_created_at(created_at)`
+**索引：** `PRIMARY KEY(id)`、`KEY idx_post_id(post_id)`、`KEY idx_user_id(user_id)`、`KEY idx_parent_id(parent_id)`、`KEY idx_root_id(root_id)`、`KEY idx_status(status)`、`KEY idx_created_at(created_at)`
 
 **外鍵：** `post_id` → `posts(id)` ON DELETE CASCADE；`user_id` → `users(id)` ON DELETE CASCADE；`parent_id` → `comments(id)` ON DELETE CASCADE
 
-**說明：** 僅 `status=1` 對所有人可見；`status=0/2` 只有評論作者本人可見（`posts.js` / `comments.js` 的列表查詢按 `user_id` 放行）。`status=2` 的評論內容會被替換為「違規評論」。`posts.comment_count` 僅統計 `status=1` 的評論。
+**說明：** 僅 `status=1` 對所有人可見；`status=0/2` 只有評論作者本人可見（`posts.js` / `comments.js` 的列表查詢按 `user_id` 放行）。`status=2` 的評論內容會被替換為「違規評論」。`posts.comment_count` 僅統計 `status=1` 的評論。回覆按 `root_id` 扁平化分頁：頂級評論 `root_id` 為 NULL，回覆的 `root_id` 指向所屬頂級評論 ID，任意層級回覆一次分頁查出。
 
 ## 13. 通知表 (notifications)
 

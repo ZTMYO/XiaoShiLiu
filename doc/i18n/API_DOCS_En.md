@@ -1757,13 +1757,13 @@ General parameters for interfaces that support pagination:
 **Path Parameters**:
 | Parameter | Type | Required | Description |
 |------|------|------|------|
-| id | int | Yes | Comment ID |
+| id | int | Yes | Root comment ID (must be a top-level comment; replies are grouped under it by `root_id`) |
 
 **Request Parameters**:
 | Parameter | Type | Required | Description |
 |------|------|------|------|
 | page | int | No | Page number, default 1 |
-| limit | int | No | Number of items per page, default 10 |
+| limit | int | No | Number of items per page, default 20 |
 
 **Response Example**:
 ```json
@@ -1780,9 +1780,11 @@ General parameters for interfaces that support pagination:
         "user_avatar": "https://img.example.com/avatar2.jpg",
         "verified": 0,
         "parent_id": 1,
+        "root_id": 1,
         "created_at": "2025-08-30T01:00:00.000Z",
         "images": ["https://img.example.com/reply1.jpg"],
-        "liked": false
+        "liked": false,
+        "reply_to_nickname": "User 1"
       }
     ],
     "pagination": {
@@ -1797,6 +1799,8 @@ General parameters for interfaces that support pagination:
 
 **Description**:
 - The list field name is `comments`, consistent with `GET /api/posts/:id/comments`
+- Returns replies of **all levels** under the root comment, grouped by `root_id` and paged as a flat list: `parent_id` is the directly replied comment, `root_id` is the top-level comment ID
+- `reply_to_nickname` is the nickname of the replied-to user (`null` when the parent comment is missing)
 - `images` is an array of reply image URLs (from the `comment_images` table); empty array when there are no images
 
 ### 4. Delete Comment

@@ -1757,13 +1757,13 @@ Authorization: Bearer <access_token>
 **路徑參數**:
 | 參數 | 類型 | 必填 | 說明 |
 |------|------|------|------|
-| id | int | 是 | 評論ID |
+| id | int | 是 | 根評論ID（必須是頂級評論，回覆按 `root_id` 歸併到它） |
 
 **請求參數**:
 | 參數 | 類型 | 必填 | 說明 |
 |------|------|------|------|
 | page | int | 否 | 頁碼，預設1 |
-| limit | int | 否 | 每頁數量，預設10 |
+| limit | int | 否 | 每頁數量，預設20 |
 
 **響應示例**:
 ```json
@@ -1780,9 +1780,11 @@ Authorization: Bearer <access_token>
         "user_avatar": "https://img.example.com/avatar2.jpg",
         "verified": 0,
         "parent_id": 1,
+        "root_id": 1,
         "created_at": "2025-08-30T01:00:00.000Z",
         "images": ["https://img.example.com/reply1.jpg"],
-        "liked": false
+        "liked": false,
+        "reply_to_nickname": "用戶1"
       }
     ],
     "pagination": {
@@ -1797,6 +1799,8 @@ Authorization: Bearer <access_token>
 
 **說明**:
 - 列表欄位名為 `comments`，與 `GET /api/posts/:id/comments` 保持一致
+- 回傳該根評論下**所有層級**的回覆，按 `root_id` 歸併後扁平分頁：`parent_id` 是直接回覆對象，`root_id` 是所屬頂級評論 ID
+- `reply_to_nickname` 為被回覆者暱稱（父評論缺失時為 `null`）
 - `images` 為回覆圖片 URL 陣列（來自 `comment_images` 表），無圖片時為空陣列
 
 ### 4. 刪除評論
