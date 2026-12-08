@@ -286,7 +286,7 @@ const menuItems = [
   { path: '/admin/notifications', title: '通知管理', icon: 'notification' },
   { path: '/admin/sessions', title: '用户会话管理', icon: 'setting' },
   { path: '/admin/admin-sessions', title: '管理员会话管理', icon: 'setting' },
-  { path: '/admin/audit', title: '认证管理', icon: 'verified' },
+  { path: '/admin/verification-audit', title: '认证管理', icon: 'verified' },
   { path: '/admin/admins', title: '管理员管理', icon: 'admin' }
 ]
 
@@ -315,7 +315,7 @@ const currentPageDescription = computed(() => {
     '/admin/notifications': '管理系统通知消息',
     '/admin/sessions': '管理用户登录会话',
     '/admin/admin-sessions': '管理管理员登录会话',
-    '/admin/audit': '管理用户认证申请和审核',
+    '/admin/verification-audit': '管理用户认证申请和审核',
     '/admin/admins': '管理系统管理员账号'
   }
   return descriptions[route.path]
@@ -327,7 +327,7 @@ const auditBadge = ref({ posts: 0, comments: 0, verifications: 0, reports: 0 })
 const auditBadgePaths = {
   '/admin/post-audit': 'posts',
   '/admin/comment-audit': 'comments',
-  '/admin/audit': 'verifications',
+  '/admin/verification-audit': 'verifications',
   '/admin/reports': 'reports'
 }
 
@@ -337,7 +337,7 @@ const loadAuditBadge = async () => {
     const [postsResult, commentsResult, verificationsResult, reportsResult] = await Promise.all([
       adminApi.getPostsAuditStats(),
       adminApi.getCommentsAuditStats(),
-      adminApi.getAuditStats(),
+      adminApi.getVerificationAuditStats(),
       adminApi.getReportStats()
     ])
     auditBadge.value = {

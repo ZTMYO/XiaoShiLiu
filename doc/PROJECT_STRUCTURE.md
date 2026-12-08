@@ -154,7 +154,7 @@ express-project/
 | `admin/SessionManagement.vue` | `/admin/sessions` | 用户会话管理 |
 | `admin/AdminSessionManagement.vue` | `/admin/admin-sessions` | 管理员会话管理 |
 | `admin/AdminManagement.vue` | `/admin/admins` | 管理员管理 |
-| `admin/AuditManagement.vue` | `/admin/audit` | 认证审核 |
+| `admin/AuditManagement.vue` | `/admin/verification-audit` | 认证审核 |
 
 ## 请求生命周期
 

@@ -152,7 +152,7 @@ In addition, the `GET /api/health` health check is defined directly in `app.js` 
 | `admin/SessionManagement.vue` | `/admin/sessions` | User session management |
 | `admin/AdminSessionManagement.vue` | `/admin/admin-sessions` | Admin session management |
 | `admin/AdminManagement.vue` | `/admin/admins` | Admin management |
-| `admin/AuditManagement.vue` | `/admin/audit` | Verification review |
+| `admin/AuditManagement.vue` | `/admin/verification-audit` | Verification review |
 
 ## Request Lifecycle
 

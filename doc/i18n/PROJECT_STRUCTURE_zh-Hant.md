@@ -152,7 +152,7 @@ express-project/
 | `admin/SessionManagement.vue` | `/admin/sessions` | 使用者會話管理 |
 | `admin/AdminSessionManagement.vue` | `/admin/admin-sessions` | 管理員會話管理 |
 | `admin/AdminManagement.vue` | `/admin/admins` | 管理員管理 |
-| `admin/AuditManagement.vue` | `/admin/audit` | 認證審核 |
+| `admin/AuditManagement.vue` | `/admin/verification-audit` | 認證審核 |
 
 ## 請求生命週期
 

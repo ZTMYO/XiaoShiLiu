@@ -873,8 +873,8 @@ export const adminApi = {
   },
 
   // 认证待审核数量
-  getAuditStats() {
-    return request.get('/admin/audit/stats')
+  getVerificationAuditStats() {
+    return request.get('/admin/verification-audit/stats')
   },
 
   // ========== 笔记审核 ==========
@@ -895,19 +895,19 @@ export const adminApi = {
     return request.put(`/admin/comments-audit/${commentId}/reject`)
   },
 
-  // ========== 认证申请审核 ==========
+  // ========== 认证申请审核（verification-audit） ==========
   // 通过认证申请
-  approveAudit(auditId) {
-    return request.put(`/admin/audit/${auditId}/approve`)
+  approveVerificationAudit(verificationId) {
+    return request.put(`/admin/verification-audit/${verificationId}/approve`)
   },
 
   // 拒绝认证申请
-  rejectAudit(auditId) {
-    return request.put(`/admin/audit/${auditId}/reject`)
+  rejectVerificationAudit(verificationId) {
+    return request.put(`/admin/verification-audit/${verificationId}/reject`)
   },
 
   // 删除认证申请
-  deleteAudit(auditId) {
-    return request.delete(`/admin/audit/${auditId}`)
+  deleteVerificationAudit(verificationId) {
+    return request.delete(`/admin/verification-audit/${verificationId}`)
   }
 }

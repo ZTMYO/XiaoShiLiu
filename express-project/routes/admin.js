@@ -2762,8 +2762,9 @@ router.get('/monitor/activities', adminAuth, async (req, res) => {
   }
 })
 
-// 认证管理 CRUD 配置
-const auditCrudConfig = {
+// 认证审核（verification-audit）CRUD 配置
+// 数据表为 user_verification，与笔记审核（posts-audit）、评论审核（comments-audit）是相互独立的审核队列
+const verificationAuditCrudConfig = {
   table: 'user_verification',
   name: '认证管理',
   requiredFields: ['user_id', 'type', 'real_name', 'id_card'],
@@ -2899,16 +2900,17 @@ const auditCrudConfig = {
   }
 }
 
-const auditHandlers = createCrudHandlers(auditCrudConfig)
+const verificationAuditHandlers = createCrudHandlers(verificationAuditCrudConfig)
 
-// 认证管理路由
-router.post('/audit', adminAuth, auditHandlers.create)
-router.put('/audit/:id', adminAuth, auditHandlers.update)
-router.delete('/audit/:id', adminAuth, auditHandlers.deleteOne)
-router.delete('/audit', adminAuth, auditHandlers.deleteMany)
+// 认证审核（verification-audit）路由
+// 显式使用 verification-audit 前缀，避免与笔记审核（posts-audit）、评论审核（comments-audit）混淆
+router.post('/verification-audit', adminAuth, verificationAuditHandlers.create)
+router.put('/verification-audit/:id', adminAuth, verificationAuditHandlers.update)
+router.delete('/verification-audit/:id', adminAuth, verificationAuditHandlers.deleteOne)
+router.delete('/verification-audit', adminAuth, verificationAuditHandlers.deleteMany)
 
-// 认证审核统计（必须注册在 /audit/:id 之前，避免 stats 被当作 :id 拦截）
-router.get('/audit/stats', adminAuth, async (req, res) => {
+// 认证审核统计（必须注册在 /verification-audit/:id 之前，避免 stats 被当作 :id 拦截）
+router.get('/verification-audit/stats', adminAuth, async (req, res) => {
   try {
     const [[pendingRow]] = await pool.execute('SELECT COUNT(*) AS pending FROM user_verification WHERE status = 0')
     res.json({
@@ -2927,9 +2929,9 @@ router.get('/audit/stats', adminAuth, async (req, res) => {
   }
 })
 
-router.get('/audit/:id', adminAuth, async (req, res) => {
+router.get('/verification-audit/:id', adminAuth, async (req, res) => {
   try {
-    const result = await auditCrudConfig.customQueries.getOne(req)
+    const result = await verificationAuditCrudConfig.customQueries.getOne(req)
     if (!result) {
       return res.status(HTTP_STATUS.NOT_FOUND).json({
         code: RESPONSE_CODES.NOT_FOUND,
@@ -2951,14 +2953,14 @@ router.get('/audit/:id', adminAuth, async (req, res) => {
   }
 })
 
-router.get('/audit', adminAuth, createAdminListRoute(auditCrudConfig, {
+router.get('/verification-audit', adminAuth, createAdminListRoute(verificationAuditCrudConfig, {
   successMessage: '获取认证列表成功',
   errorMessage: '获取认证列表失败',
   includeError: true
 }))
 
 // 审核通过
-router.put('/audit/:id/approve', adminAuth, async (req, res) => {
+router.put('/verification-audit/:id/approve', adminAuth, async (req, res) => {
   try {
     const { id } = req.params
     const { remark } = req.body
@@ -3016,7 +3018,7 @@ router.put('/audit/:id/approve', adminAuth, async (req, res) => {
 })
 
 // 拒绝申请
-router.put('/audit/:id/reject', adminAuth, async (req, res) => {
+router.put('/verification-audit/:id/reject', adminAuth, async (req, res) => {
   try {
     const { id } = req.params
     const { remark } = req.body

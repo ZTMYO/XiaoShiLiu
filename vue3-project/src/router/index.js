@@ -294,8 +294,8 @@ const router = createRouter({
           component: AdminManagement
         },
         {
-          path: 'audit',
-          name: 'admin_audit',
+          path: 'verification-audit',
+          name: 'admin_verification_audit',
           component: AuditManagement
         }
       ]

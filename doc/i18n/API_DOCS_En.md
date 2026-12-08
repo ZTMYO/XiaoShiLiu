@@ -3090,10 +3090,12 @@ Administrator interfaces use JWT authentication:
 **API Endpoint**: `GET /api/admin/tags/:id`
 **Authentication Required**: Yes
 
-### 9. Certificate Audit Management
+### 9. Certificate Audit Management (verification-audit)
+
+> Verification audit (`verification-audit`) is an independent resource from note audit (`posts-audit`) and comment audit (`comments-audit`).
 
 #### 9.1 Get Certificate Application List
-**API Endpoint**: `GET /api/admin/audit`
+**API Endpoint**: `GET /api/admin/verification-audit`
 **Authentication Required**: Yes
 
 **Request Parameters**:
@@ -3149,7 +3151,7 @@ Administrator interfaces use JWT authentication:
 ```
 
 #### 9.2 Get Certificate Application Detail
-**API Endpoint**: `GET /api/admin/audit/:id`
+**API Endpoint**: `GET /api/admin/verification-audit/:id`
 **Authentication Required**: Yes
 
 **Path Parameters**:
@@ -3189,7 +3191,7 @@ Administrator interfaces use JWT authentication:
 ```
 
 #### 9.3 Approve Certificate Application
-**API Endpoint**: `PUT /api/admin/audit/:id/approve`
+**API Endpoint**: `PUT /api/admin/verification-audit/:id/approve`
 **Authentication Required**: Yes
 
 **Path Parameters**:
@@ -3216,7 +3218,7 @@ Administrator interfaces use JWT authentication:
 ```
 
 #### 9.4 Reject Certificate Application
-**API Endpoint**: `PUT /api/admin/audit/:id/reject`
+**API Endpoint**: `PUT /api/admin/verification-audit/:id/reject`
 **Authentication Required**: Yes
 
 **Path Parameters**:

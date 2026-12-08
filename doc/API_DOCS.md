@@ -3439,10 +3439,12 @@ Content-Type: application/json
 **接口地址**: `GET /api/admin/tags/:id`
 **需要认证**: 是
 
-### 9. 认证审核管理
+### 9. 认证审核管理（verification-audit）
+
+> 认证审核（`verification-audit`）与笔记审核（`posts-audit`）、评论审核（`comments-audit`）是相互独立的审核资源。
 
 #### 9.1 获取认证申请列表
-**接口地址**: `GET /api/admin/audit`
+**接口地址**: `GET /api/admin/verification-audit`
 **需要认证**: 是
 
 **请求参数**:
@@ -3498,7 +3500,7 @@ Content-Type: application/json
 ```
 
 #### 9.2 获取认证申请详情
-**接口地址**: `GET /api/admin/audit/:id`
+**接口地址**: `GET /api/admin/verification-audit/:id`
 **需要认证**: 是
 
 **路径参数**:
@@ -3538,7 +3540,7 @@ Content-Type: application/json
 ```
 
 #### 9.3 审核认证申请（通过）
-**接口地址**: `PUT /api/admin/audit/:id/approve`
+**接口地址**: `PUT /api/admin/verification-audit/:id/approve`
 **需要认证**: 是
 
 **路径参数**:
@@ -3565,7 +3567,7 @@ Content-Type: application/json
 ```
 
 #### 9.4 审核认证申请（拒绝）
-**接口地址**: `PUT /api/admin/audit/:id/reject`
+**接口地址**: `PUT /api/admin/verification-audit/:id/reject`
 **需要认证**: 是
 
 **路径参数**:

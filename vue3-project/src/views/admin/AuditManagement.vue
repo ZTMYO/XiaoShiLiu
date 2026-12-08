@@ -1,5 +1,5 @@
 <template>
-  <CrudTable title="认证管理" entity-name="认证申请" api-endpoint="/admin/audit" :columns="columns" :form-fields="formFields"
+  <CrudTable title="认证管理" entity-name="认证申请" api-endpoint="/admin/verification-audit" :columns="columns" :form-fields="formFields"
     :search-fields="searchFields" :custom-actions="customActions" @custom-action="handleCustomAction" />
 
   <!-- 消息提示 -->
@@ -44,7 +44,7 @@ const handleToastClose = () => {
 // 处理删除确认
 const handleConfirmDelete = async () => {
   try {
-    const result = await adminApi.deleteAudit(selectedItem.value.id)
+    const result = await adminApi.deleteVerificationAudit(selectedItem.value.id)
     if (result.success) {
       showMessage('删除成功')
       // 刷新页面数据
@@ -208,7 +208,7 @@ const handleCustomAction = async ({ action, item }) => {
   try {
     if (action === 'approve') {
       // 审核通过
-      const result = await adminApi.approveAudit(item.id)
+      const result = await adminApi.approveVerificationAudit(item.id)
       if (result.success) {
         showMessage('审核通过成功')
         // 刷新页面数据
@@ -218,7 +218,7 @@ const handleCustomAction = async ({ action, item }) => {
       }
     } else if (action === 'reject') {
       // 拒绝申请
-      const result = await adminApi.rejectAudit(item.id)
+      const result = await adminApi.rejectVerificationAudit(item.id)
       if (result.success) {
         showMessage('拒绝申请成功')
         // 刷新页面数据

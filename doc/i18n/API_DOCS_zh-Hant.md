@@ -3090,10 +3090,12 @@ Authorization: Bearer <access_token>
 **接口地址**: `GET /api/admin/tags/:id`
 **需要認證**: 是
 
-### 9. 認證審核管理
+### 9. 認證審核管理（verification-audit）
+
+> 認證審核（`verification-audit`）與筆記審核（`posts-audit`）、評論審核（`comments-audit`）是相互獨立的審核資源。
 
 #### 9.1 獲取認證申請列表
-**接口地址**: `GET /api/admin/audit`
+**接口地址**: `GET /api/admin/verification-audit`
 **需要認證**: 是
 
 **請求參數**:
@@ -3149,7 +3151,7 @@ Authorization: Bearer <access_token>
 ```
 
 #### 9.2 獲取認證申請詳情
-**接口地址**: `GET /api/admin/audit/:id`
+**接口地址**: `GET /api/admin/verification-audit/:id`
 **需要認證**: 是
 
 **路徑參數**:
@@ -3189,7 +3191,7 @@ Authorization: Bearer <access_token>
 ```
 
 #### 9.3 審核認證申請（通過）
-**接口地址**: `PUT /api/admin/audit/:id/approve`
+**接口地址**: `PUT /api/admin/verification-audit/:id/approve`
 **需要認證**: 是
 
 **路徑參數**:
@@ -3216,7 +3218,7 @@ Authorization: Bearer <access_token>
 ```
 
 #### 9.4 審核認證申請（拒絕）
-**接口地址**: `PUT /api/admin/audit/:id/reject`
+**接口地址**: `PUT /api/admin/verification-audit/:id/reject`
 **需要認證**: 是
 
 **路徑參數**:
