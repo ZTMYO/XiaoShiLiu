@@ -816,10 +816,11 @@ router.post('/drafts', authenticateToken, async (req, res) => {
       const descOf = imageDescriptions || {}
 
       // 插入所有有效的图片URL
-      for (const imageUrl of validUrls) {
+      // post_images 上是 UNIQUE(post_id, idx)，idx 不写会默认 0，第二张图必然唯一键冲突
+      for (const [index, imageUrl] of validUrls.entries()) {
         await pool.execute(
-          'INSERT INTO post_images (post_id, image_url, description) VALUES (?, ?, ?)',
-          [postId.toString(), imageUrl, descOf[imageUrl] || null]
+          'INSERT INTO post_images (post_id, image_url, idx, description) VALUES (?, ?, ?, ?)',
+          [postId.toString(), imageUrl, index, descOf[imageUrl] || null]
         );
       }
     }
@@ -1077,7 +1078,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
   const status = POST_STATUS_PENDING;
   try {
     const postId = req.params.id;
-    const { title, content, category_id, images, video, tags } = req.body;
+    const { title, content, category_id, images, video, video_url, cover_url, tags } = req.body;
     const userId = req.user.id;
 
     // 验证必填字段：草稿以外的更新要求标题、内容和分类不能为空
@@ -1089,7 +1090,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
 
     // 检查笔记是否存在且属于当前用户
     const [postRows] = await pool.execute(
-      'SELECT user_id, type FROM posts WHERE id = ?',
+      'SELECT user_id, type, status FROM posts WHERE id = ?',
       [postId.toString()]
     );
 
@@ -1101,6 +1102,8 @@ router.put('/:id', authenticateToken, async (req, res) => {
       return res.status(HTTP_STATUS.FORBIDDEN).json({ code: RESPONSE_CODES.FORBIDDEN, message: '无权限修改此笔记' });
     }
 
+    // 更新前的状态：已发布内容编辑后转入待审核，旧索引需要失效
+    const originalStatus = postRows[0].status;
     const postType = postRows[0].type;
 
     // 更新笔记基本信息；状态由接口决定，编辑后的发布内容重新进入待审核
@@ -1279,6 +1282,11 @@ router.put('/:id', authenticateToken, async (req, res) => {
 
     console.log(`更新笔记成功 - 用户ID: ${userId}, 笔记ID: ${postId}`);
 
+    // 已发布的笔记编辑后转入待审核，旧索引需要失效
+    if (status === 0 || originalStatus === 0) {
+      await markPostIndexDirty(postId)
+    }
+
     res.json({
       code: RESPONSE_CODES.SUCCESS,
       message: '更新成功',
@@ -1295,7 +1303,7 @@ router.put('/drafts/:id', authenticateToken, async (req, res) => {
   const status = POST_STATUS_DRAFT;
   try {
     const postId = req.params.id;
-    const { title, content, category_id, images, video, tags } = req.body;
+    const { title, content, category_id, images, video, video_url, cover_url, tags } = req.body;
     const userId = req.user.id;
 
     // 验证必填字段：草稿以外的更新要求标题、内容和分类不能为空
@@ -1307,7 +1315,7 @@ router.put('/drafts/:id', authenticateToken, async (req, res) => {
 
     // 检查笔记是否存在且属于当前用户
     const [postRows] = await pool.execute(
-      'SELECT user_id, type FROM posts WHERE id = ?',
+      'SELECT user_id, type, status FROM posts WHERE id = ?',
       [postId.toString()]
     );
 
@@ -1319,6 +1327,8 @@ router.put('/drafts/:id', authenticateToken, async (req, res) => {
       return res.status(HTTP_STATUS.FORBIDDEN).json({ code: RESPONSE_CODES.FORBIDDEN, message: '无权限修改此笔记' });
     }
 
+    // 更新前的状态：发布态撤回为草稿时，旧索引需要失效
+    const originalStatus = postRows[0].status;
     const postType = postRows[0].type;
 
     // 更新笔记基本信息；状态由接口决定，编辑后的发布内容重新进入待审核
@@ -1405,10 +1415,11 @@ router.put('/drafts/:id', authenticateToken, async (req, res) => {
         const descOf = req.body.imageDescriptions || {}
 
         // 插入所有有效的图片URL
-        for (const imageUrl of validUrls) {
+        // post_images 上是 UNIQUE(post_id, idx)，idx 不写会默认 0，第二张图必然唯一键冲突
+        for (const [index, imageUrl] of validUrls.entries()) {
           await pool.execute(
-            'INSERT INTO post_images (post_id, image_url, description) VALUES (?, ?, ?)',
-            [postId, imageUrl, descOf[imageUrl] || oldDesc.get(imageUrl) || null]
+            'INSERT INTO post_images (post_id, image_url, idx, description) VALUES (?, ?, ?, ?)',
+            [postId, imageUrl, index, descOf[imageUrl] || oldDesc.get(imageUrl) || null]
           );
         }
       }
@@ -1471,7 +1482,7 @@ router.put('/drafts/:id', authenticateToken, async (req, res) => {
     console.log(`更新笔记成功 - 用户ID: ${userId}, 笔记ID: ${postId}`);
 
     // 发布态内容变化才需要重建索引；从发布态撤回/待审也要让旧索引失效
-    if (status === 0 || (originalPostRows[0] && originalPostRows[0].status === 0)) {
+    if (status === 0 || originalStatus === 0) {
       await markPostIndexDirty(postId)
     }
 
