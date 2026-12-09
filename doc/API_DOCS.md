@@ -5,7 +5,7 @@
 - **版本**: v1.3.3
 - **基础URL**: `http://localhost:3001`
 - **数据库**: xiaoshiliu (MySQL)
-- **更新时间**: 2026-10-08
+- **更新时间**: 2026-12-09
 
 ## 通用说明
 
@@ -1030,10 +1030,11 @@ Content-Type: application/json
 |------|------|------|------|
 | page | int | 否 | 页码，默认1 |
 | limit | int | 否 | 每页数量，默认20 |
-| status | string | 否 | 状态筛选，`all`=已发布和待审核，不传则只查询已发布 |
 | keyword | string | 否 | 搜索关键词（标题或内容） |
 | category | string | 否 | 分类ID筛选 |
 | sort | string | 否 | 排序字段（created_at, view_count, like_count等），默认created_at |
+
+> 本接口不接受 `status` 参数，固定只返回已发布（0）的笔记。本人查看全部状态请使用 `GET /api/users/me/posts`。
 
 **响应示例**:
 ```json
@@ -1074,6 +1075,23 @@ Content-Type: application/json
   }
 }
 ```
+
+### 10-1. 获取本人发布的笔记（全部状态）
+**接口地址**: `GET /api/users/me/posts`
+**需要认证**: 是
+
+**说明**: 返回当前登录用户的笔记，包含已发布（0）、待审核（2）、未过审（3），用于笔记管理页。不接受 `status`、`user_id` 参数，用户由 Token 确定。
+
+**请求参数**:
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| page | int | 否 | 页码，默认1 |
+| limit | int | 否 | 每页数量，默认20 |
+| keyword | string | 否 | 搜索关键词（标题或内容） |
+| category | string | 否 | 分类ID筛选 |
+| sort | string | 否 | 排序字段，默认created_at |
+
+**响应示例**: 与「10. 获取用户发布的笔记」一致。
 
 ### 11. 获取用户点赞的笔记
 **接口地址**: `GET /api/users/:id/likes`
@@ -1555,8 +1573,9 @@ Content-Type: application/json
 | category | string | 否 | 分类ID筛选，支持"recommend"推荐频道 |
 | type | int | 否 | 笔记类型筛选，1=图文，2=视频 |
 | seed | string | 否 | 推荐/分类频道：翻页时带回上一页的 `seed`，不传则是新一批 |
-| status | int | 否 | 笔记状态筛选，0=已发布（审核通过），1=草稿，2=待审核，3=未过审（默认2） |
-| user_id | int | 否 | 用户ID筛选（查看草稿时会强制为当前用户） |
+| user_id | int | 否 | 用户ID筛选（仅返回该用户的已发布笔记） |
+
+> 本接口不接受 `status` 参数，固定只返回已发布（0）的笔记；草稿请使用 `GET /api/posts/drafts`。
 
 > `category=recommend`（按互动量×时间衰减）与普通分类频道（按时间倒序）都会按 seed 洗牌：刷新换序、翻页不重复，同页同作者最多 2 篇；笔记很少也不会空页。
 
@@ -1908,12 +1927,16 @@ Content-Type: application/json
 **接口地址**: `GET /api/posts/drafts`
 **需要认证**: 是
 
+**说明**: 固定只返回当前登录用户的草稿，不接受 `status`、`user_id` 参数。
+
 **请求参数**:
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | page | int | 否 | 页码，默认1 |
 | limit | int | 否 | 每页数量，默认20 |
 | keyword | string | 否 | 搜索关键词 |
+| category | string | 否 | 分类ID筛选 |
+| type | int | 否 | 笔记类型筛选，1=图文，2=视频 |
 
 **响应示例**:
 ```json
@@ -1921,7 +1944,7 @@ Content-Type: application/json
   "code": 200,
   "message": "success",
   "data": {
-    "drafts": [
+    "posts": [
       {
         "id": 1,
         "title": "草稿标题",
@@ -2723,31 +2746,9 @@ Content-Type: application/json
 ```
 
 ### 2. 收藏/取消收藏
-**接口地址**: `POST /api/collections`
-**需要认证**: 是
-
-**请求参数**:
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| post_id | int | 是 | 笔记ID |
-
-**请求示例**:
-```json
-{
-  "post_id": 1
-}
-```
-
-**响应示例**:
-```json
-{
-  "code": 200,
-  "message": "收藏成功",
-  "data": {
-    "collected": true
-  }
-}
-```
+收藏与取消收藏由笔记接口提供，没有独立的 `/api/collections` 接口：
+- 收藏：`POST /api/posts/:id/collect`，详见「笔记相关接口 - 6. 收藏笔记」
+- 取消收藏：`DELETE /api/posts/:id/collect`，详见「笔记相关接口 - 9. 取消收藏笔记」
 
 ---
 

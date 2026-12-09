@@ -5,7 +5,7 @@
 - **版本**: v1.3.3
 - **基礎URL**: `http://localhost:3001`
 - **數據庫**: xiaoshiliu (MySQL)
-- **更新時間**: 2026-10-08
+- **更新時間**: 2026-12-09
 
 ## 通用說明
 
@@ -76,7 +76,73 @@ Authorization: Bearer <access_token>
 
 ## 認證相關接口
 
-### 1. 用戶註冊
+### 1. 圖形驗證碼
+**接口地址**: `GET /api/auth/captcha`
+
+**功能說明**:
+- 返回 SVG 格式的圖形驗證碼，用於註冊時的人機校驗
+- 驗證碼 30 秒內有效，校驗成功後立即失效，超時或不存在均返回 400
+- 已排除易混淆字符 `0`、`o`、`1`、`i`、`l`、`c`、`C`、`I`
+- 字體從 `express-project/fonts` 目錄隨機載入，目錄不存在時使用預設字體
+
+**請求示例**:
+```http
+GET /api/auth/captcha
+```
+
+**響應示例**:
+```json
+{
+  "code": 200,
+  "data": {
+    "captchaId": "1725690000000a1b2c3d4e5",
+    "captchaSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"150\" height=\"50\">...</svg>"
+  },
+  "message": "驗證碼生成成功"
+}
+```
+
+**響應欄位**:
+| 名稱 | 類型 | 說明 |
+|------|------|------|
+| data.captchaId | string | 驗證碼ID，註冊時與 captchaText 一併提交 |
+| data.captchaSvg | string | SVG 圖形驗證碼原文，前端直接渲染為圖片 |
+
+### 2. 檢查小石榴號是否可用
+**接口地址**: `GET /api/auth/check-user-id`
+
+**請求參數**:
+| 參數 | 類型 | 必填 | 說明 |
+|------|------|------|------|
+| user_id | string | 是 | 待檢查的小石榴號（query 參數） |
+
+**功能說明**:
+- 註冊頁即時校驗小石榴號是否已被佔用
+- 僅查詢 users 表是否存在該 user_id，不做長度與字符格式校驗
+- 小石榴號可用時 isUnique 為 true，已被佔用為 false
+
+**請求示例**:
+```http
+GET /api/auth/check-user-id?user_id=user001
+```
+
+**響應示例**:
+```json
+{
+  "code": 200,
+  "data": {
+    "isUnique": true
+  },
+  "message": "小石榴號可用"
+}
+```
+
+**響應欄位**:
+| 名稱 | 類型 | 說明 |
+|------|------|------|
+| data.isUnique | boolean | true 表示可用，false 表示已被佔用 |
+
+### 3. 用戶註冊
 **接口地址**: `POST /api/auth/register`
 
 **請求參數**:
@@ -125,7 +191,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 2. 用戶登錄
+### 4. 用戶登錄
 **接口地址**: `POST /api/auth/login`
 
 **請求參數**:
@@ -161,7 +227,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 3. 刷新令牌
+### 5. 刷新令牌
 **接口地址**: `POST /api/auth/refresh`
 
 **請求參數**:
@@ -182,7 +248,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 4. 退出登錄
+### 6. 退出登錄
 **接口地址**: `POST /api/auth/logout`
 **需要認證**: 是
 
@@ -194,7 +260,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 5. 取得當前用戶信息
+### 7. 取得當前用戶信息
 **接口地址**: `GET /api/auth/me`
 **需要認證**: 是
 
@@ -248,7 +314,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 6. 發送郵箱驗證碼
+### 8. 發送郵箱驗證碼
 **接口地址**: `POST /api/auth/send-email-code`
 
 **說明**: 僅在郵件功能啟用時可用（`EMAIL_ENABLED=true`）
@@ -274,7 +340,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 7. 獲取郵件功能配置
+### 9. 獲取郵件功能配置
 **接口地址**: `GET /api/auth/email-config`
 
 **說明**: 獲取當前郵件功能是否啟用，前端根據此配置決定是否顯示郵箱相關字段
@@ -290,7 +356,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 8. 綁定郵箱
+### 10. 綁定郵箱
 **接口地址**: `POST /api/auth/bind-email`
 
 **說明**: 為當前用戶綁定郵箱，僅在郵件功能啟用時可用
@@ -311,7 +377,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 9. 解除郵箱綁定
+### 11. 解除郵箱綁定
 **接口地址**: `DELETE /api/auth/unbind-email`
 
 **說明**: 解除當前用戶的郵箱綁定，僅在郵件功能啟用時可用
@@ -326,7 +392,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 10. 發送找回密碼驗證碼
+### 12. 發送找回密碼驗證碼
 **接口地址**: `POST /api/auth/send-reset-code`
 
 **說明**: 發送找回密碼用郵箱驗證碼，僅在郵件功能啟用時可用
@@ -347,7 +413,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 11. 驗證找回密碼驗證碼
+### 13. 驗證找回密碼驗證碼
 **接口地址**: `POST /api/auth/verify-reset-code`
 
 **說明**: 驗證找回密碼驗證碼是否正確，僅在郵件功能啟用時可用
@@ -366,7 +432,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 12. 重置密碼
+### 14. 重置密碼
 **接口地址**: `POST /api/auth/reset-password`
 
 **說明**: 通過郵箱驗證碼重置密碼，僅在郵件功能啟用時可用
@@ -708,10 +774,11 @@ Authorization: Bearer <access_token>
 |------|------|------|------|
 | page | int | 否 | 頁碼，預設1 |
 | limit | int | 否 | 每頁數量，預設20 |
-| status | string | 否 | 狀態篩選，`all`=已發布和待審核，不傳則只查詢已發布 |
 | keyword | string | 否 | 搜尋關鍵詞（標題或內容） |
 | category | string | 否 | 分類ID篩選 |
 | sort | string | 否 | 排序字段（created_at, view_count, like_count等），預設created_at |
+
+> 本接口不接受 `status` 參數，固定只返回已發布（0）的筆記。本人查看全部狀態請使用 `GET /api/users/me/posts`。
 
 **響應示例**:
 ```json
@@ -752,6 +819,23 @@ Authorization: Bearer <access_token>
   }
 }
 ```
+
+### 10-1. 取得本人發布的筆記（全部狀態）
+**接口地址**: `GET /api/users/me/posts`
+**需要認證**: 是
+
+**說明**: 返回當前登錄用戶的筆記，包含已發布（0）、待審核（2）、審核未通過（3），用於筆記管理頁。不接受 `status`、`user_id` 參數，用戶由 Token 確定。
+
+**請求參數**:
+| 參數 | 類型 | 必填 | 說明 |
+|------|------|------|------|
+| page | int | 否 | 頁碼，預設1 |
+| limit | int | 否 | 每頁數量，預設20 |
+| keyword | string | 否 | 搜尋關鍵詞（標題或內容） |
+| category | string | 否 | 分類ID篩選 |
+| sort | string | 否 | 排序字段，預設created_at |
+
+**響應示例**: 與「10. 取得用戶發布的筆記」一致。
 
 ### 11. 取得用戶按讚的筆記
 **接口地址**: `GET /api/users/:id/likes`
@@ -1228,8 +1312,9 @@ Authorization: Bearer <access_token>
 | type | int | 否 | 筆記類型篩選，1=圖文，2=視頻 |
 | seed | string | 否 | 推薦/分類頻道：翻頁時帶回上一頁的 `seed`，不傳則是新一批 |
 | category | string | 否 | 分類ID篩選，支持"recommend"推薦頻道 |
-| status | int | 否 | 筆記狀態篩選，0=已發布，1=草稿，2=待審核，3=審核未通過（預設0） |
-| user_id | int | 否 | 用戶ID篩選（查看草稿時會強制為當前用戶） |
+| user_id | int | 否 | 用戶ID篩選（僅返回該用戶的已發布筆記） |
+
+> 本接口不接受 `status` 參數，固定只返回已發布（0）的筆記；草稿請使用 `GET /api/posts/drafts`。
 
 > `category=recommend`（按互動量×時間衰減）與普通分類頻道（按時間倒序）都會按 seed 洗牌：刷新換序、翻頁不重複，同頁同作者最多 2 篇；筆記很少也不會空頁。
 
@@ -1573,12 +1658,16 @@ Authorization: Bearer <access_token>
 **接口地址**: `GET /api/posts/drafts`
 **需要認證**: 是
 
+**說明**: 固定只返回當前登錄用戶的草稿，不接受 `status`、`user_id` 參數。
+
 **請求參數**:
 | 參數 | 類型 | 必填 | 說明 |
 |------|------|------|------|
 | page | int | 否 | 頁碼，預設1 |
 | limit | int | 否 | 每頁數量，預設20 |
 | keyword | string | 否 | 搜尋關鍵詞 |
+| category | string | 否 | 分類ID篩選 |
+| type | int | 否 | 筆記類型篩選，1=圖文，2=視頻 |
 
 **響應示例**:
 ```json
@@ -1586,7 +1675,7 @@ Authorization: Bearer <access_token>
   "code": 200,
   "message": "success",
   "data": {
-    "drafts": [
+    "posts": [
       {
         "id": 1,
         "title": "草稿標題",
@@ -2389,31 +2478,9 @@ Authorization: Bearer <access_token>
 ```
 
 ### 2. 收藏/取消收藏
-**接口地址**: `POST /api/collections`
-**需要認證**: 是
-
-**請求參數**:
-| 參數 | 類型 | 必填 | 說明 |
-|------|------|------|------|
-| post_id | int | 是 | 筆記ID |
-
-**請求示例**:
-```json
-{
-  "post_id": 1
-}
-```
-
-**響應示例**:
-```json
-{
-  "code": 200,
-  "message": "收藏成功",
-  "data": {
-    "collected": true
-  }
-}
-```
+收藏與取消收藏由筆記接口提供，沒有獨立的 `/api/collections` 接口：
+- 收藏：`POST /api/posts/:id/collect`，詳見「筆記相關接口 - 6. 收藏筆記」
+- 取消收藏：`DELETE /api/posts/:id/collect`，詳見「筆記相關接口 - 9. 取消收藏筆記」
 
 ---
 

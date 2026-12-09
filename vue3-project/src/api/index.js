@@ -150,6 +150,16 @@ export const postApi = {
     return request.get(`/users/${userId}/posts`, { params })
   },
 
+  // 获取本人笔记（含待审核/未过审，需登录）
+  getMyPosts(params = {}) {
+    return request.get('/users/me/posts', { params })
+  },
+
+  // 获取草稿列表（当前登录用户）
+  getDrafts(params = {}) {
+    return request.get('/posts/drafts', { params })
+  },
+
   // 获取用户收藏
   getUserCollections(userId, params = {}) {
     return request.get(`/users/${userId}/collections`, { params })
