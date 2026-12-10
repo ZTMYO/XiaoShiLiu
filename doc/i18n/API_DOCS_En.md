@@ -56,12 +56,12 @@ After the access token expires, send the `refresh_token` to `POST /api/auth/refr
 | 401 | 访问令牌缺失 (Access token missing) | No `Authorization` header in the request |
 | 401 | 无效的访问令牌 (Invalid access token) | Malformed token, signature verification failed, or token expired |
 | 401 | 用户不存在或已被禁用 (User not found or disabled) | The user bound to the token was deleted or disabled |
-| 401 | 会话已过期，请重新登录 (Session expired) | The session record is no longer valid (logout, re-login, or past its expiry) |
+| 401 | 会话已过期，请重新登录 (Session expired) | The session record is no longer valid (logout, re-login, password change/reset, or past its expiry) |
 | 403 | 账户已被禁用 (Account disabled) | Login detected `is_active = 0` |
 
 **Single-Session Policy**
 
-Only one valid session is kept per user: calling the login endpoint invalidates all previous sessions of that user, so tokens on old devices immediately receive 401. Logout only invalidates the session of the current device.
+Only one valid session is kept per user: calling the login endpoint invalidates all previous sessions of that user, so tokens on old devices immediately receive 401. Logout only invalidates the session of the current device. Changing the password invalidates all other sessions; resetting the password through email invalidates every session of the account, so old `access_token` and `refresh_token` stop working immediately.
 
 **About `expires_in`**
 
@@ -435,7 +435,7 @@ GET /api/auth/check-user-id?user_id=user001
 ### 14. Reset Password
 **API Endpoint**: `POST /api/auth/reset-password`
 
-**Description**: Reset password using email verification code, only available when email feature is enabled
+**Description**: Reset password using email verification code, only available when email feature is enabled. The account's sessions are invalidated before the password is updated, so old `access_token` and `refresh_token` stop working immediately.
 
 **Request Parameters**:
 | Parameter | Type | Required | Description |

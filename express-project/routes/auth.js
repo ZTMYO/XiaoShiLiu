@@ -451,10 +451,16 @@ router.post('/reset-password', async (req, res) => {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '验证码错误' });
     }
 
+    // 先吊销该账号的全部会话，再更新密码：重置密码属于高风险操作，旧令牌必须立即失效
+    await pool.execute(
+      'UPDATE user_sessions SET is_active = 0 WHERE user_id = ?',
+      [storedData.userId.toString()]
+    );
+
     // 更新密码
     await pool.execute(
-      'UPDATE users SET password = SHA2(?, 256) WHERE email = ?',
-      [newPassword, email]
+      'UPDATE users SET password = SHA2(?, 256) WHERE id = ?',
+      [newPassword, storedData.userId.toString()]
     );
 
     // 删除已使用的验证码

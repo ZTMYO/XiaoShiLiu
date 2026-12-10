@@ -1453,6 +1453,12 @@ router.put('/:id/password', authenticateToken, async (req, res) => {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '当前密码错误' });
     }
 
+    // 改密后旧令牌必须立即失效：保留当前设备的会话，其余会话（含被盗令牌）全部吊销
+    await pool.execute(
+      'UPDATE user_sessions SET is_active = 0 WHERE user_id = ? AND token <> ?',
+      [targetUserId.toString(), req.token]
+    );
+
     // 更新密码（使用SHA2哈希加密）
     await pool.execute(
       'UPDATE users SET password = SHA2(?, 256) WHERE id = ?',
