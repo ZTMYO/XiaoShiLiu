@@ -54,8 +54,10 @@ const loginFailStore = new Map();
 function isLoginLocked(key) {
   const record = loginFailStore.get(key);
   if (!record) return false;
-  const now = Date.now();
-  if (record.lockUntil && record.lockUntil > now) return true;
+  // 只读判定：未锁定（无 lockUntil）时必须保留失败计数，否则 count 永远累计不到阈值
+  if (!record.lockUntil) return false;
+  if (record.lockUntil > Date.now()) return true;
+  // 锁定期已过，清掉记录让账号重新计数
   loginFailStore.delete(key);
   return false;
 }
