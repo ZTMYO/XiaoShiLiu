@@ -277,6 +277,7 @@ const menuItems = [
   { path: '/admin/post-audit', title: '笔记审核', icon: 'audit' },
   { path: '/admin/comment-audit', title: '评论审核', icon: 'audit' },
   { path: '/admin/reports', title: '举报管理', icon: 'audit' },
+  { path: '/admin/verification-audit', title: '认证审核', icon: 'audit' },
   { path: '/admin/comments', title: '评论管理', icon: 'chat' },
   { path: '/admin/categories', title: '分类管理', icon: 'category' },
   { path: '/admin/tags', title: '标签管理', icon: 'hash' },
@@ -286,7 +287,7 @@ const menuItems = [
   { path: '/admin/notifications', title: '通知管理', icon: 'notification' },
   { path: '/admin/sessions', title: '用户会话管理', icon: 'setting' },
   { path: '/admin/admin-sessions', title: '管理员会话管理', icon: 'setting' },
-  { path: '/admin/verification-audit', title: '认证管理', icon: 'verified' },
+    { path: '/admin/verification', title: '认证管理', icon: 'verified' },
   { path: '/admin/admins', title: '管理员管理', icon: 'admin' }
 ]
 
@@ -305,6 +306,7 @@ const currentPageDescription = computed(() => {
     '/admin/post-audit': '管理笔记审核',
     '/admin/comment-audit': '审核命中违规词的用户评论',
     '/admin/reports': '处理用户举报的笔记和评论',
+    '/admin/verification-audit': '审核用户提交的认证申请',
     '/admin/posts': '管理用户发布的笔记内容',
     '/admin/comments': '管理用户评论和回复',
     '/admin/categories': '管理笔记分类和分类信息',
@@ -315,7 +317,7 @@ const currentPageDescription = computed(() => {
     '/admin/notifications': '管理系统通知消息',
     '/admin/sessions': '管理用户登录会话',
     '/admin/admin-sessions': '管理管理员登录会话',
-    '/admin/verification-audit': '管理用户认证申请和审核',
+    '/admin/verification': '管理用户认证申请记录',
     '/admin/admins': '管理系统管理员账号'
   }
   return descriptions[route.path]

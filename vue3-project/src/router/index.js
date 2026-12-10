@@ -32,7 +32,8 @@ import NotificationManagement from '@/views/admin/NotificationManagement.vue'
 import SessionManagement from '@/views/admin/SessionManagement.vue'
 import AdminSessionManagement from '@/views/admin/AdminSessionManagement.vue'
 import AdminManagement from '@/views/admin/AdminManagement.vue'
-import AuditManagement from '@/views/admin/AuditManagement.vue'
+import VerificationManagement from '@/views/admin/VerificationManagement.vue'
+import VerificationAudit from '@/views/admin/VerificationAudit.vue'
 import PostAudit from '@/views/admin/PostAudit.vue'
 import CommentAudit from '@/views/admin/CommentAudit.vue'
 import ReportAudit from '@/views/admin/ReportAudit.vue'
@@ -294,9 +295,14 @@ const router = createRouter({
           component: AdminManagement
         },
         {
+          path: 'verification',
+          name: 'admin_verification',
+          component: VerificationManagement
+        },
+        {
           path: 'verification-audit',
           name: 'admin_verification_audit',
-          component: AuditManagement
+          component: VerificationAudit
         }
       ]
     }
