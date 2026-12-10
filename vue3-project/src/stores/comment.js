@@ -79,24 +79,33 @@ export const useCommentStore = defineStore('comment', () => {
                 // 递归获取所有层级的回复，扁平化处理
                 const fetchAllReplies = async (commentId, allComments = [], allReplies = []) => {
                     try {
-                        const repliesResponse = await commentApi.getReplies(commentId)
-                        if (repliesResponse.success && repliesResponse.data && repliesResponse.data.comments) {
-                            const replies = repliesResponse.data.comments.map(reply => {
+                        const pageSize = 50
+                        const collected = []
+
+                        // 子评论接口分页默认 20 条，必须把每一页都取完，否则 21 条起会丢
+                        for (let page = 1; ; page++) {
+                            const repliesResponse = await commentApi.getReplies(commentId, {
+                                page,
+                                limit: pageSize
+                            })
+                            if (!repliesResponse.success || !repliesResponse.data || !repliesResponse.data.comments) {
+                                break
+                            }
+
+                            const pageRows = repliesResponse.data.comments
+                            const replies = pageRows.map(reply => {
                                 // 查找被回复的评论或用户信息
                                 let replyToUsername = '未知用户'
 
-                                // 首先在当前获取的回复中查找
-                                const parentInReplies = repliesResponse.data.comments.find(r => r.id === reply.parent_id)
+                                const parentInReplies = pageRows.find(r => r.id === reply.parent_id)
                                 if (parentInReplies) {
                                     replyToUsername = parentInReplies.nickname || '匿名用户'
                                 } else {
-                                    // 在所有评论中查找父评论
                                     const parentComment = allComments.find(c => c.id === reply.parent_id)
                                     if (parentComment) {
                                         replyToUsername = parentComment.username || '匿名用户'
                                     } else {
-                                        // 在已收集的回复中查找
-                                        const parentReply = allReplies.find(r => r.id === reply.parent_id)
+                                        const parentReply = [...allReplies, ...collected].find(r => r.id === reply.parent_id)
                                         if (parentReply) {
                                             replyToUsername = parentReply.username || '匿名用户'
                                         }
@@ -105,11 +114,11 @@ export const useCommentStore = defineStore('comment', () => {
 
                                 return {
                                     id: reply.id,
-                                    user_id: reply.user_display_id || reply.user_id, // 小石榴号（用于导航）
-                                    user_auto_id: reply.user_auto_id || reply.user_id, // 用户自增ID（用于权限判断）
+                                    user_id: reply.user_display_id || reply.user_id,
+                                    user_auto_id: reply.user_auto_id || reply.user_id,
                                     username: reply.nickname || '匿名用户',
                                     avatar: reply.user_avatar || getDefaultAvatar(reply.user_display_id || reply.user_id),
-                                    verified: reply.verified || 0, // 认证状态
+                                    verified: reply.verified || 0,
                                     content: reply.content,
                                     time: formatTime(reply.created_at),
                                     location: reply.user_location || reply.location,
@@ -118,24 +127,28 @@ export const useCommentStore = defineStore('comment', () => {
                                     pinned: reply.is_pinned == 1,
                                     status: reply.status,
                                     parent_id: reply.parent_id,
-                                    images: reply.images || [], // 评论图片
-                                    replyTo: replyToUsername, // 添加被回复者昵称
-                                    replies: [], // 保持空数组，因为是扁平化结构
-                                    isReply: true // 标记为回复
+                                    images: reply.images || [],
+                                    replyTo: replyToUsername,
+                                    replies: [],
+                                    isReply: true
                                 }
-                            });
+                            })
 
-                            // 将当前层级的回复添加到总回复数组
-                            const flatReplies = [...replies]
-
-                            // 递归获取每个回复的子回复，并扁平化合并
-                            for (const reply of replies) {
-                                const childReplies = await fetchAllReplies(reply.id, allComments, [...allReplies, ...flatReplies])
-                                flatReplies.push(...childReplies)
+                            collected.push(...replies)
+                            const pagination = repliesResponse.data.pagination
+                            if (!pagination || !pagination.pages || page >= pagination.pages || pageRows.length === 0) {
+                                break
                             }
-
-                            return flatReplies
                         }
+
+                        // 将当前层级的回复添加到总回复数组，并继续递归子回复
+                        const flatReplies = [...collected]
+                        for (const reply of collected) {
+                            const childReplies = await fetchAllReplies(reply.id, allComments, [...allReplies, ...flatReplies])
+                            flatReplies.push(...childReplies)
+                        }
+
+                        return flatReplies
                     } catch (error) {
                         console.error(`获取评论[${commentId}]的回复失败:`, error)
                     }
