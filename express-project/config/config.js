@@ -18,9 +18,9 @@ const config = {
   // 服务器配置
   server: {
     port: process.env.PORT || 3001,
-    // 生产环境有 Nginx 反代时必须设为 true，否则 req.ip 恒为 Nginx 的 IP，
-    // 限流会对全站用户共用同一个计数器（A 触发上限 → 全站 429）
-    trustProxy: process.env.TRUST_PROXY === 'true',
+    // trust proxy 为反向代理跳数，默认 0 不信任任何代理；
+    // 反代部署需按跳数设置为 1（前端 Nginx → 后端），否则 req.ip 恒为 Nginx 的 IP，限流会把全站用户算进同一个桶
+    trustProxy: parseInt(process.env.TRUST_PROXY) || 0,
     env: process.env.NODE_ENV || 'development'
   },
 
