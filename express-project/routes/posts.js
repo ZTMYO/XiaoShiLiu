@@ -937,9 +937,13 @@ router.get('/:id/comments', optionalAuth, async (req, res) => {
 
     console.log(`获取笔记评论列表 - 笔记ID: ${postId}, 页码: ${page}, 每页: ${limit}, 排序: ${sort}, 当前用户ID: ${currentUserId}`);
 
-    // 验证笔记是否存在
-    const [postRows] = await pool.execute('SELECT id FROM posts WHERE id = ?', [postId.toString()]);
+    // 验证笔记是否存在，且非公开笔记的评论仅作者本人可读取
+    const [postRows] = await pool.execute('SELECT id, status, user_id FROM posts WHERE id = ?', [postId.toString()]);
     if (postRows.length === 0) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '笔记不存在' });
+    }
+    // 非公开笔记统一返回不存在，避免泄露其存在性
+    if (postRows[0].status !== 0 && postRows[0].user_id !== currentUserId) {
       return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '笔记不存在' });
     }
 

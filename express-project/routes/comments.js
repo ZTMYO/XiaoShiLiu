@@ -60,9 +60,13 @@ router.post('/', authenticateToken, async (req, res) => {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '评论内容或图片不能为空' });
     }
 
-    // 验证笔记是否存在
-    const [postRows] = await pool.execute('SELECT id FROM posts WHERE id = ?', [post_id.toString()]);
+    // 验证笔记是否存在且已公开：非公开笔记（草稿/待审/未过审）仅作者本人可评论
+    const [postRows] = await pool.execute('SELECT id, status, user_id FROM posts WHERE id = ?', [post_id.toString()]);
     if (postRows.length === 0) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '笔记不存在' });
+    }
+    // 非公开笔记统一返回不存在，避免泄露其存在性
+    if (postRows[0].status !== 0 && postRows[0].user_id !== userId) {
       return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '笔记不存在' });
     }
 
@@ -204,6 +208,17 @@ router.get('/:id/replies', optionalAuth, async (req, res) => {
     const offset = (page - 1) * limit;
     const currentUserId = req.user ? req.user.id : null;
 
+    // 校验根评论所属笔记是否公开：非公开笔记仅作者本人可读取其评论
+    const [rootRows] = await pool.execute(
+      'SELECT p.status, p.user_id FROM comments c JOIN posts p ON c.post_id = p.id WHERE c.id = ?',
+      [parentId.toString()]
+    );
+    if (rootRows.length === 0) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '评论不存在' });
+    }
+    if (rootRows[0].status !== 0 && rootRows[0].user_id !== currentUserId) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '评论不存在' });
+    }
     // 获取根评论下的所有回复（所有层级扁平化），他人只看已过审，本人可看自己的待审/未过审
     const [rows] = await pool.execute(
       `SELECT c.*, u.nickname, u.avatar as user_avatar, u.id as user_auto_id, u.user_id as user_display_id, u.location as user_location, u.verified,
