@@ -2981,35 +2981,36 @@ router.put('/verification-audit/:id/approve', adminAuth, async (req, res) => {
 
     const { user_id, type } = verificationResult[0]
 
-    // 开始事务
-    await pool.query('START TRANSACTION')
-
+    // 事务必须绑定同一个池连接；pool.query 每次可能取到不同连接，不能用于事务
+    const connection = await pool.getConnection()
     try {
+      await connection.beginTransaction()
+
       // 更新认证状态为通过 (1)
-      await pool.query('UPDATE user_verification SET status = 1 WHERE id = ?', [id])
+      await connection.execute('UPDATE user_verification SET status = 1 WHERE id = ?', [id])
 
       // 根据认证类型更新用户的verified字段
       // type: 1-官方认证, 2-个人认证
       const verifiedValue = type === 1 ? 1 : (type === 2 ? 2 : 0)
-      await pool.query('UPDATE users SET verified = ? WHERE id = ?', [verifiedValue, user_id])
+      await connection.execute('UPDATE users SET verified = ? WHERE id = ?', [verifiedValue, user_id])
 
       // 更新audit表中的审核记录
-      await pool.query(
+      await connection.execute(
         'UPDATE audit SET status = 1, admin_id = ?, audit_time = NOW() WHERE type = ? AND target_id = ? AND status = 0',
         [adminId, type, user_id]
       )
 
-      // 提交事务
-      await pool.query('COMMIT')
+      await connection.commit()
 
       res.json({
         code: RESPONSE_CODES.SUCCESS,
         message: '审核通过成功'
       })
     } catch (error) {
-      // 回滚事务
-      await pool.query('ROLLBACK')
+      await connection.rollback()
       throw error
+    } finally {
+      connection.release()
     }
   } catch (error) {
     console.error('审核通过失败:', error)
@@ -3039,33 +3040,34 @@ router.put('/verification-audit/:id/reject', adminAuth, async (req, res) => {
 
     const { user_id, type } = verificationResult[0]
 
-    // 开始事务
-    await pool.query('START TRANSACTION')
-
+    // 事务必须绑定同一个池连接；pool.query 每次可能取到不同连接，不能用于事务
+    const connection = await pool.getConnection()
     try {
+      await connection.beginTransaction()
+
       // 更新认证状态为拒绝 (2)
-      await pool.query('UPDATE user_verification SET status = 2 WHERE id = ?', [id])
+      await connection.execute('UPDATE user_verification SET status = 2 WHERE id = ?', [id])
 
       // 拒绝认证申请时，将用户的verified字段设置为0（未认证）
-      await pool.query('UPDATE users SET verified = 0 WHERE id = ?', [user_id])
+      await connection.execute('UPDATE users SET verified = 0 WHERE id = ?', [user_id])
 
       // 更新audit表中的审核记录
-      await pool.query(
+      await connection.execute(
         'UPDATE audit SET status = 2, admin_id = ?, audit_time = NOW() WHERE type = ? AND target_id = ? AND status = 0',
         [adminId, type, user_id]
       )
 
-      // 提交事务
-      await pool.query('COMMIT')
+      await connection.commit()
 
       res.json({
         code: RESPONSE_CODES.SUCCESS,
         message: '拒绝申请成功'
       })
     } catch (error) {
-      // 回滚事务
-      await pool.query('ROLLBACK')
+      await connection.rollback()
       throw error
+    } finally {
+      connection.release()
     }
   } catch (error) {
     console.error('拒绝申请失败:', error)
