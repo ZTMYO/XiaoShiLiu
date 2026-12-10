@@ -42,6 +42,11 @@
                 <span v-if="item.status !== 0" class="status-tag" :class="statusClass(item.status)">
                   {{ statusLabel(item.status) }}
                 </span>
+                <span v-if="item.ai_status === 1" class="ai-queue-tag">AI 评估中</span>
+                <span v-else-if="item.ai_verdict" class="ai-queue-tag" :class="aiVerdictClass(item.ai_verdict)">
+                  {{ aiVerdictLabel(item.ai_verdict) }}
+                </span>
+                <span v-else-if="item.ai_status === 3" class="ai-queue-tag failed">AI 评估失败</span>
               </div>
               <div class="queue-meta">{{ item.reporter_nickname || '匿名用户' }} · {{ formatTime(item.created_at) }}</div>
             </div>
@@ -92,6 +97,9 @@
               </div>
             </section>
 
+            <AiAuditResult v-if="detail.report.ai_verdict || aiLoading" :verdict="detail.report.ai_verdict"
+              :confidence="detail.report.ai_confidence" :reason="detail.report.ai_reason" :loading="aiLoading" />
+
             <section class="detail-section">
               <div class="section-title">被举报内容</div>
               <template v-if="detail.target">
@@ -128,6 +136,10 @@
           </div>
 
           <footer class="detail-actions">
+            <button class="btn btn-outline" :disabled="processing || aiLoading" @click="runAiAudit">
+              <SvgIcon name="magic" width="15" height="15" color="currentColor" />
+              {{ aiLoading ? 'AI 复核中...' : 'AI 复核' }}
+            </button>
             <button class="btn btn-outline" :disabled="processing" @click="jumpToTarget(detail.report)">
               查看原内容
             </button>
@@ -176,6 +188,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import SvgIcon from '@/components/SvgIcon.vue'
 import DetailCard from '@/components/DetailCard.vue'
+import AiAuditResult from './components/AiAuditResult.vue'
 import MessageToast from '@/components/MessageToast.vue'
 import { apiConfig } from '@/config/api'
 import { adminApi } from '@/api'
@@ -202,6 +215,7 @@ const filters = reactive({ status: '0', target_type: '' })
 const loading = ref(false)
 const detailLoading = ref(false)
 const processing = ref(false)
+const aiLoading = ref(false)
 const activeId = ref(null)
 const detail = ref(null)
 const mobileDetailOpen = ref(false)
@@ -243,6 +257,12 @@ async function readJson(response) {
 const targetTypeLabel = (type) => (Number(type) === 2 ? '评论' : '笔记')
 const statusLabel = (status) => ({ 0: '待处理', 1: '确认违规', 2: '确认不违规' }[Number(status)] || '未知')
 const statusClass = (status) => ({ 0: 'pending', 1: 'violated', 2: 'clean' }[Number(status)] || '')
+const aiVerdictLabel = (verdict) => ({
+  violation: 'AI 支持举报',
+  clean: 'AI 不支持举报',
+  uncertain: 'AI 存疑'
+}[verdict] || 'AI 未评估')
+const aiVerdictClass = (verdict) => verdict || ''
 const targetStatusLabel = (status) => ({ 0: '已发布', 1: '草稿', 2: '待审核', 3: '未过审' }[Number(status)] || '未知')
 const commentStatusLabel = (status) => ({ 0: '待审核', 1: '已发布', 2: '已拒绝' }[Number(status)] || '未知')
 const queueTitle = (item) => Number(item.target_type) === 2
@@ -328,6 +348,40 @@ function changePage(offset) {
   if (next < 1 || next > pagination.totalPages) return
   pagination.page = next
   loadList()
+}
+
+async function runAiAudit() {
+  if (!detail.value || aiLoading.value) return
+  const report = detail.value.report
+  aiLoading.value = true
+  try {
+    const data = await readJson(await fetch(`${apiConfig.baseURL}/admin/ai/audit`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
+        target_type: report.target_type,
+        target_id: report.target_id,
+        report_id: report.id
+      })
+    }))
+    Object.assign(report, {
+      ai_verdict: data.verdict,
+      ai_risk: data.risk,
+      ai_confidence: data.confidence,
+      ai_reason: data.reason,
+      ai_evidence: data.evidence,
+      ai_model: data.model,
+      ai_reviewed_at: new Date().toISOString(),
+      ai_status: 2
+    })
+    const item = items.value.find(entry => entry.id === report.id)
+    if (item) Object.assign(item, report)
+    showMessage('AI 复核完成')
+  } catch (error) {
+    showMessage(error.message || 'AI 复核失败', 'error')
+  } finally {
+    aiLoading.value = false
+  }
 }
 
 function jumpToTarget(report) {
@@ -559,6 +613,34 @@ onMounted(() => loadList())
 .status-tag.clean {
   color: #1f9d55;
   background: rgba(31, 157, 85, 0.1);
+}
+
+.ai-queue-tag {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--text-color-tertiary);
+  background: var(--bg-color-secondary);
+}
+
+.ai-queue-tag.violation {
+  color: #ff4d4f;
+  background: rgba(255, 77, 79, 0.12);
+}
+
+.ai-queue-tag.clean {
+  color: #1f9d55;
+  background: rgba(31, 157, 85, 0.1);
+}
+
+.ai-queue-tag.uncertain {
+  color: #b26a00;
+  background: rgba(255, 159, 10, 0.12);
+}
+
+.ai-queue-tag.failed {
+  color: var(--text-color-tertiary);
 }
 
 .queue-meta {

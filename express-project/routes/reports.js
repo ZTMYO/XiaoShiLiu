@@ -2,8 +2,9 @@ const express = require('express')
 const crypto = require('crypto')
 const router = express.Router()
 const { HTTP_STATUS, RESPONSE_CODES, ERROR_MESSAGES } = require('../constants')
-const { pool } = require('../config/config')
+const { pool, features } = require('../config/config')
 const { authenticateToken } = require('../middleware/auth')
+const { evaluateReport } = require('../services/aiAudit')
 
 const REPORT_REASONS = ['广告营销', '色情低俗', '人身攻击', '侵权盗图', '其他']
 const DAILY_REPORT_LIMIT = 20
@@ -70,7 +71,18 @@ router.post('/', authenticateToken, async (req, res) => {
         'INSERT INTO reports (reporter_id, target_type, target_id, reason, detail, content_hash) VALUES (?, ?, ?, ?, ?, ?)',
         [String(userId), type, String(targetId), reason, cleanDetail || null, contentHash]
       )
-      return res.json({ code: RESPONSE_CODES.SUCCESS, message: '举报已提交，我们会尽快处理', data: { id: result.insertId } })
+      const reportId = result.insertId
+      res.json({ code: RESPONSE_CODES.SUCCESS, message: '举报已提交，我们会尽快处理', data: { id: reportId } })
+
+      // 举报创建后异步预审，不阻塞提交；结果写 reports 摘要，审核页显示标签
+      if (features.semanticModeration) {
+        setImmediate(() => {
+          evaluateReport(reportId).catch(error => {
+            console.warn(`举报 #${reportId} AI 预审失败:`, error.message)
+          })
+        })
+      }
+      return
     } catch (error) {
       if (error.code === 'ER_DUP_ENTRY') {
         return res.json({ code: RESPONSE_CODES.SUCCESS, message: '你已举报过该内容', data: { duplicate: true } })

@@ -114,7 +114,8 @@
         </div>
       </div>
       <div class="content-body">
-        <router-view @close-filter="isFilterOpen = false" @report-processed="loadAuditBadge" />
+        <router-view @close-filter="isFilterOpen = false" @report-processed="loadAuditBadge"
+          @audit-processed="loadAuditBadge" />
       </div>
     </div>
 
@@ -198,7 +199,7 @@ onMounted(async () => {
     } else {
       localLoginSuccess.value = true
       loadAuditBadge()
-      auditBadgeTimer = setInterval(loadAuditBadge, 60000)
+      auditBadgeTimer = setInterval(loadAuditBadge, 30000)
     }
     setupMobileWatcher()
   } catch (error) {
@@ -363,6 +364,18 @@ const badgeText = (path) => {
   return count > 99 ? '99+' : String(count)
 }
 
+// 审核动作、切页和回到窗口时立即刷新，后台 30 秒兜底
+watch(() => route.path, (path) => {
+  if (path.startsWith('/admin')) loadAuditBadge()
+})
+
+const handleVisibilityChange = () => {
+  if (document.visibilityState === 'visible') loadAuditBadge()
+}
+
+window.addEventListener('focus', loadAuditBadge)
+document.addEventListener('visibilitychange', handleVisibilityChange)
+
 // 获取角色文本
 const getRoleText = (role) => {
   const roleMap = {
@@ -422,6 +435,8 @@ const goBack = () => {
 
 onUnmounted(() => {
   if (auditBadgeTimer) clearInterval(auditBadgeTimer)
+  window.removeEventListener('focus', loadAuditBadge)
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
 
 </script>
