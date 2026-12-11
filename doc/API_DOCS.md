@@ -2605,7 +2605,6 @@ Content-Type: application/json
     "originalname": "video.mp4",
     "size": 10240000,
     "url": "https://video.example.com/1640995200000_video.mp4",
-    "filePath": "/uploads/videos/1640995200000_video.mp4",
     "coverUrl": "https://img.example.com/1640995200000_video_thumbnail.jpg"
   }
 }
@@ -2613,7 +2612,6 @@ Content-Type: application/json
 
 **说明**:
 - `url`: 视频文件的访问URL，实际存储位置由 `VIDEO_UPLOAD_STRATEGY` 决定（`local` 存在服务器磁盘、`r2` 存到 Cloudflare R2、`aliyun` 存到阿里云 OSS）
-- `filePath`: 视频文件在服务器上的存储路径，仅 `local` 策略返回
 - `coverUrl`: 视频封面图片URL，由前端从视频中截帧生成并随 `thumbnail` 字段一起上传，未上传时为 null
 
 ---

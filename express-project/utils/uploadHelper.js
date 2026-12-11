@@ -108,12 +108,11 @@ async function saveVideoToLocal(fileBuffer, filename, mimetype) {
     // 保存文件
     fs.writeFileSync(filePath, fileBuffer);
 
-    // 返回访问URL和文件路径
+    // 只返回访问URL，绝对路径属于服务端内部信息，不向上传递
     const url = `/api/files/videos/${uniqueFilename}`;
     return {
       success: true,
-      url: url,
-      filePath: filePath
+      url: url
     };
   } catch (error) {
     console.error('❌ 视频本地保存失败:', error.message);
@@ -607,7 +606,7 @@ async function uploadImage(fileBuffer, filename, mimetype) {
  * @param {Buffer} fileBuffer - 文件缓冲区
  * @param {string} filename - 文件名
  * @param {string} mimetype - 文件MIME类型
- * @returns {Promise<{success: boolean, url?: string, filePath?: string, message?: string}>}
+ * @returns {Promise<{success: boolean, url?: string, message?: string}>}
  */
 async function uploadVideo(fileBuffer, filename, mimetype) {
   const strategy = config.upload.video.strategy;

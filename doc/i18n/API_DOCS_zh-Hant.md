@@ -2337,7 +2337,6 @@ GET /api/auth/check-user-id?user_id=user001
     "originalname": "video.mp4",
     "size": 10240000,
     "url": "https://video.example.com/1640995200000_video.mp4",
-    "filePath": "/uploads/videos/1640995200000_video.mp4",
     "coverUrl": "https://img.example.com/1640995200000_video_thumbnail.jpg"
   }
 }
@@ -2345,7 +2344,6 @@ GET /api/auth/check-user-id?user_id=user001
 
 **說明**:
 - `url`: 視頻文件的訪問URL，實際存儲位置由 `VIDEO_UPLOAD_STRATEGY` 決定（`local` 存在伺服器磁碟、`r2` 存到 Cloudflare R2、`aliyun` 存到阿里雲 OSS）
-- `filePath`: 視頻文件在伺服器上的存儲路徑，僅 `local` 策略返回
 - `coverUrl`: 視頻封面圖片URL，由前端從視頻中截幀生成並隨 `thumbnail` 欄位一起上傳，未上傳時為 null
 
 ---
