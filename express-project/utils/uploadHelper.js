@@ -32,18 +32,14 @@ async function saveImageToLocal(fileBuffer, filename, mimetype) {
 
     // 根据MIME类型获取正确的扩展名
     let ext = mimeToExt[mimetype] || path.extname(filename);
-    // 确保扩展名以.开头
-    if (!ext.startsWith('.')) {
-      ext = '.' + ext;
-    }
-    // 如果没有扩展名，使用.jpg作为默认
-    if (ext === '.') {
+    // 扩展名来自 MIME 映射或原文件名，两者都自带点；没有扩展名时回退 .jpg
+    if (!ext || ext === '.') {
       ext = '.jpg';
     }
 
-    // 生成唯一文件名
-    const hash = crypto.createHash('md5').update(fileBuffer).digest('hex');
-    const uniqueFilename = `${Date.now()}_${hash}${ext}`;
+    // 以内容 SHA-256 命名，重复上传同一张图命中同一文件，不再产生多份
+    const hash = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+    const uniqueFilename = `${hash}${ext}`;
     const filePath = path.join(uploadDir, uniqueFilename);
 
     // 保存文件
@@ -91,18 +87,14 @@ async function saveVideoToLocal(fileBuffer, filename, mimetype) {
 
     // 根据MIME类型获取正确的扩展名
     let ext = mimeToExt[mimetype] || path.extname(filename);
-    // 确保扩展名以.开头
-    if (!ext.startsWith('.')) {
-      ext = '.' + ext;
-    }
-    // 如果没有扩展名，使用.mp4作为默认
-    if (ext === '.') {
+    // 扩展名来自 MIME 映射或原文件名，两者都自带点；没有扩展名时回退 .mp4
+    if (!ext || ext === '.') {
       ext = '.mp4';
     }
 
-    // 生成唯一文件名
-    const hash = crypto.createHash('md5').update(fileBuffer).digest('hex');
-    const uniqueFilename = `${Date.now()}_${hash}${ext}`;
+    // 以内容 SHA-256 命名，重复上传同一个视频命中同一文件，不再产生多份
+    const hash = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+    const uniqueFilename = `${hash}${ext}`;
     const filePath = path.join(uploadDir, uniqueFilename);
 
     // 保存文件
@@ -152,12 +144,8 @@ async function uploadToImageHost(fileBuffer, filename, mimetype) {
 
     // 根据MIME类型获取正确的扩展名
     let ext = mimeToExt[mimetype] || path.extname(filename);
-    // 确保扩展名以.开头
-    if (!ext.startsWith('.')) {
-      ext = '.' + ext;
-    }
-    // 如果没有扩展名，使用.jpg作为默认
-    if (ext === '.') {
+    // 扩展名来自 MIME 映射或原文件名，两者都自带点；没有扩展名时回退 .jpg
+    if (!ext || ext === '.') {
       ext = '.jpg';
     }
 
@@ -263,18 +251,14 @@ async function uploadImageToR2(fileBuffer, filename, mimetype) {
 
     // 根据MIME类型获取正确的扩展名
     let ext = mimeToExt[mimetype] || path.extname(filename);
-    // 确保扩展名以.开头
-    if (!ext.startsWith('.')) {
-      ext = '.' + ext;
-    }
-    // 如果没有扩展名，使用.jpg作为默认
-    if (ext === '.') {
+    // 扩展名来自 MIME 映射或原文件名，两者都自带点；没有扩展名时回退 .jpg
+    if (!ext || ext === '.') {
       ext = '.jpg';
     }
 
-    // 生成唯一文件名
-    const hash = crypto.createHash('md5').update(fileBuffer).digest('hex');
-    const uniqueFilename = `images/${Date.now()}_${hash}${ext}`;
+    // 以内容 SHA-256 命名，同一张图重复上传会命中同一对象，不再产生多份
+    const hash = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+    const uniqueFilename = `images/${hash}${ext}`;
 
     // 上传参数
     const uploadParams = {
@@ -346,17 +330,15 @@ async function uploadImageToOSS(fileBuffer, filename, mimetype) {
     };
 
     let ext = mimeToExt[mimetype] || path.extname(filename);
-    if (!ext.startsWith('.')) {
-      ext = '.' + ext;
-    }
-    if (ext === '.') {
+    // 扩展名来自 MIME 映射或原文件名，两者都自带点；没有扩展名时回退 .jpg
+    if (!ext || ext === '.') {
       ext = '.jpg';
     }
 
-    // 以内容哈希命名，重复上传同一张图会命中同一对象，天然去重
-    const hash = crypto.createHash('md5').update(fileBuffer).digest('hex');
+    // 以内容 SHA-256 命名，同一张图重复上传会命中同一对象，不再产生多份
+    const hash = crypto.createHash('sha256').update(fileBuffer).digest('hex');
     const prefix = (ossConfig.imagePrefix || 'images/').replace(/^\/+|\/+$/g, '');
-    const uniqueFilename = `${prefix}/${hash.slice(0, 12)}${ext}`;
+    const uniqueFilename = `${prefix}/${hash}${ext}`;
 
     await client.put(uniqueFilename, fileBuffer, { mime: mimetype });
 
@@ -415,18 +397,14 @@ async function uploadVideoToR2(fileBuffer, filename, mimetype) {
 
     // 根据MIME类型获取正确的扩展名
     let ext = mimeToExt[mimetype] || path.extname(filename);
-    // 确保扩展名以.开头
-    if (!ext.startsWith('.')) {
-      ext = '.' + ext;
-    }
-    // 如果没有扩展名，使用.mp4作为默认
-    if (ext === '.') {
+    // 扩展名来自 MIME 映射或原文件名，两者都自带点；没有扩展名时回退 .mp4
+    if (!ext || ext === '.') {
       ext = '.mp4';
     }
 
-    // 生成唯一文件名
-    const hash = crypto.createHash('md5').update(fileBuffer).digest('hex');
-    const uniqueFilename = `videos/${Date.now()}_${hash}${ext}`;
+    // 以内容 SHA-256 命名，同一个视频重复上传会命中同一对象，不再产生多份
+    const hash = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+    const uniqueFilename = `videos/${hash}${ext}`;
 
     // 上传参数
     const uploadParams = {
@@ -500,19 +478,15 @@ async function uploadVideoToOSS(fileBuffer, filename, mimetype) {
 
     // 根据MIME类型获取正确的扩展名
     let ext = mimeToExt[mimetype] || path.extname(filename);
-    // 确保扩展名以.开头
-    if (!ext.startsWith('.')) {
-      ext = '.' + ext;
-    }
-    // 如果没有扩展名，使用.mp4作为默认
-    if (ext === '.') {
+    // 扩展名来自 MIME 映射或原文件名，两者都自带点；没有扩展名时回退 .mp4
+    if (!ext || ext === '.') {
       ext = '.mp4';
     }
 
-    // 以内容哈希命名，重复上传同一个视频会命中同一对象，天然去重
-    const hash = crypto.createHash('md5').update(fileBuffer).digest('hex');
+    // 以内容 SHA-256 命名，同一个视频重复上传会命中同一对象，不再产生多份
+    const hash = crypto.createHash('sha256').update(fileBuffer).digest('hex');
     const prefix = (ossConfig.videoPrefix || 'videos/').replace(/^\/+|\/+$/g, '');
-    const uniqueFilename = `${prefix}/${hash.slice(0, 12)}${ext}`;
+    const uniqueFilename = `${prefix}/${hash}${ext}`;
 
     await client.put(uniqueFilename, fileBuffer, { mime: mimetype });
 
