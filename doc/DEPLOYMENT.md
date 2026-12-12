@@ -190,6 +190,8 @@ npm run preview        # 本地预览，默认 http://localhost:4173
 > 使用 `local` 策略时，图片和视频都以 `/api/media/*` 相对路径返回，由前端同域访问，无需额外配置对外地址。
 
 > ⚠️ 升级提示：旧版本存放在 `uploads/images/`、`uploads/videos/` 下的文件不再被访问。升级后需把旧文件按新布局迁移，或重新上传；旧目录不会自动清理。
+>
+> 迁移可用 `scripts/migrate-media-urls.js`：先 `npm run migrate-media-urls` 预览（只读，不移动文件、不改库），确认后 `npm run migrate-media-urls -- --apply` 执行（移动文件并改写 `users.avatar`、`post_images.image_url`、`post_videos.video_url`、`post_videos.cover_url`、`comment_images.image_url`）。脚本会自动去重、生成 `<LOCAL_UPLOAD_DIR>/.media-migration-manifest.json` 清单，且可重复执行；`--help` 查看全部参数，外链/未识别的旧地址会写入报告保持原样（`--strict` 可让脚本以退出码 2 失败）。
 
 ### Cloudflare R2 配置
 

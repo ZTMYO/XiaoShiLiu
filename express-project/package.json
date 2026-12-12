@@ -12,7 +12,8 @@
         "init-db": "node scripts/init-database.js",
         "migrate-image-description": "node scripts/migrate-image-description.js",
         "migrate-comment-root-id": "node scripts/migrate-comment-root-id.js",
-        "migrate-ai-audit": "node scripts/migrate-ai-audit.js"
+        "migrate-ai-audit": "node scripts/migrate-ai-audit.js",
+        "migrate-media-urls": "node scripts/migrate-media-urls.js"
     },
     "dependencies": {
         "@aws-sdk/client-s3": "^3.888.0",
