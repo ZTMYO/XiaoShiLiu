@@ -112,7 +112,7 @@ const config = {
       windowMs: 60 * 1000,
       max: parseInt(process.env.RATE_LIMIT_SUGGEST_MAX) || 120
     },
-    // 登录失败锁定：同账号 15 分钟 5 次后临时锁定
+    // 登录失败锁定：同账号+来源 IP 15 分钟 5 次后临时锁定（按 IP 隔离，避免匿名锁死他人账号）
     loginLock: {
       windowMs: 15 * 60 * 1000,
       maxFailures: 5

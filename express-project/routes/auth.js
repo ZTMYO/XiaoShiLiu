@@ -9,6 +9,7 @@ const { sendEmailCode } = require('../utils/email');
 const svgCaptcha = require('svg-captcha');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 
 function isValidEmail(email) {
   if (typeof email !== 'string') return false;
@@ -47,7 +48,8 @@ function isValidEmail(email) {
 const captchaStore = new Map();
 // 存储邮箱验证码的临时对象
 const emailCodeStore = new Map();
-// 登录失败锁定（账号维度，15 分钟 5 次，防暴力破解）
+// 登录失败锁定（账号+IP 维度，15 分钟 5 次，防暴力破解）
+// 必须带上来源 IP：只按账号计数时，匿名攻击者用错误密码尝试 5 次即可锁死他人的账号
 const loginFailStore = new Map();
 
 // 检查账号是否处于锁定状态
@@ -215,7 +217,7 @@ router.post('/send-email-code', async (req, res) => {
     }
 
     // 生成6位随机验证码
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    const code = crypto.randomInt(100000, 1000000).toString();
 
     // 发送验证码到邮箱
     await sendEmailCode(email, code);
@@ -343,7 +345,7 @@ router.post('/send-reset-code', async (req, res) => {
     }
 
     // 生成6位随机验证码
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    const code = crypto.randomInt(100000, 1000000).toString();
 
     // 发送验证码到邮箱
     await sendEmailCode(email, code);
@@ -679,8 +681,10 @@ router.post('/login', async (req, res) => {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '缺少必要参数' });
     }
 
-    // 锁定检查（账号维度，防暴力破解）
-    if (isLoginLocked(user_id.toString())) {
+    // 锁定检查（账号+IP 维度，防暴力破解）
+    // 按 IP 隔离：攻击者只能锁定自己 IP 对该账号的尝试，不会波及受害者本人所在 IP 的正常登录
+    const loginLockKey = JSON.stringify(['user', String(user_id), getRealIP(req)]);
+    if (isLoginLocked(loginLockKey)) {
       return lockedResponse(res);
     }
 
@@ -691,7 +695,7 @@ router.post('/login', async (req, res) => {
     );
 
     if (userRows.length === 0) {
-      recordLoginFail(user_id.toString());
+      recordLoginFail(loginLockKey);
       return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '用户不存在' });
     }
 
@@ -708,12 +712,12 @@ router.post('/login', async (req, res) => {
     );
 
     if (passwordCheck.length === 0) {
-      recordLoginFail(user_id.toString());
+      recordLoginFail(loginLockKey);
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '密码错误' });
     }
 
     // 登录成功，清除失败记录
-    clearLoginLock(user_id.toString());
+    clearLoginLock(loginLockKey);
 
     // 生成JWT令牌
     const accessToken = generateAccessToken({ userId: user.id, user_id: user.user_id });
@@ -924,8 +928,8 @@ router.post('/admin/login', async (req, res) => {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '缺少必要参数' });
     }
 
-    // 锁定检查（账号维度，防暴力破解）
-    const adminLockKey = `admin:${username}`;
+    // 锁定检查（账号+IP 维度，防暴力破解）
+    const adminLockKey = JSON.stringify(['admin', String(username), getRealIP(req)]);
     if (isLoginLocked(adminLockKey)) {
       return lockedResponse(res);
     }
