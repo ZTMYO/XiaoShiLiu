@@ -5,7 +5,7 @@
 - **Version**: v1.3.3
 - **Base URL**: `http://localhost:3001`
 - **Database**: xiaoshiliu (MySQL)
-- **Update Time**: 2026-10-08
+- **Update Time**: 2026-12-09
 
 ## General Instructions
 
@@ -56,12 +56,12 @@ After the access token expires, send the `refresh_token` to `POST /api/auth/refr
 | 401 | 访问令牌缺失 (Access token missing) | No `Authorization` header in the request |
 | 401 | 无效的访问令牌 (Invalid access token) | Malformed token, signature verification failed, or token expired |
 | 401 | 用户不存在或已被禁用 (User not found or disabled) | The user bound to the token was deleted or disabled |
-| 401 | 会话已过期，请重新登录 (Session expired) | The session record is no longer valid (logout, re-login, or past its expiry) |
+| 401 | 会话已过期，请重新登录 (Session expired) | The session record is no longer valid (logout, re-login, password change/reset, or past its expiry) |
 | 403 | 账户已被禁用 (Account disabled) | Login detected `is_active = 0` |
 
 **Single-Session Policy**
 
-Only one valid session is kept per user: calling the login endpoint invalidates all previous sessions of that user, so tokens on old devices immediately receive 401. Logout only invalidates the session of the current device.
+Only one valid session is kept per user: calling the login endpoint invalidates all previous sessions of that user, so tokens on old devices immediately receive 401. Logout only invalidates the session of the current device. Changing the password invalidates all other sessions; resetting the password through email invalidates every session of the account, so old `access_token` and `refresh_token` stop working immediately.
 
 **About `expires_in`**
 
@@ -76,7 +76,73 @@ General parameters for interfaces that support pagination:
 
 ## Authentication-Related Interfaces
 
-### 1. User Registration
+### 1. Captcha
+**API Endpoint**: `GET /api/auth/captcha`
+
+**Function Description**:
+- Returns an SVG captcha used for human verification during registration
+- The captcha is valid for 30 seconds and is invalidated immediately after successful verification; an expired or unknown captcha returns 400
+- Ambiguous characters `0`, `o`, `1`, `i`, `l`, `c`, `C` and `I` are excluded
+- Fonts are loaded randomly from the `express-project/fonts` directory; the default font is used when the directory does not exist
+
+**Request Example**:
+```http
+GET /api/auth/captcha
+```
+
+**Response Example**:
+```json
+{
+  "code": 200,
+  "data": {
+    "captchaId": "1725690000000a1b2c3d4e5",
+    "captchaSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"150\" height=\"50\">...</svg>"
+  },
+  "message": "Captcha generated successfully"
+}
+```
+
+**Response Fields**:
+| Name | Type | Description |
+|------|------|------|
+| data.captchaId | string | Captcha ID, submitted together with captchaText during registration |
+| data.captchaSvg | string | Raw SVG captcha, rendered directly as an image by the client |
+
+### 2. Check ShiLiu ID Availability
+**API Endpoint**: `GET /api/auth/check-user-id`
+
+**Request Parameters**:
+| Parameter | Type | Required | Description |
+|------|------|------|------|
+| user_id | string | Yes | ShiLiu ID to check (query parameter) |
+
+**Function Description**:
+- Used by the registration page to check in real time whether a ShiLiu ID is taken
+- Only checks whether the `user_id` exists in the `users` table; no length or character format validation is performed
+- `isUnique` is true when the ID is available and false when it is already taken
+
+**Request Example**:
+```http
+GET /api/auth/check-user-id?user_id=user001
+```
+
+**Response Example**:
+```json
+{
+  "code": 200,
+  "data": {
+    "isUnique": true
+  },
+  "message": "ShiLiu ID available"
+}
+```
+
+**Response Fields**:
+| Name | Type | Description |
+|------|------|------|
+| data.isUnique | boolean | true if available, false if already taken |
+
+### 3. User Registration
 **API Endpoint**: `POST /api/auth/register`
 
 **Request Parameters**:
@@ -125,7 +191,7 @@ General parameters for interfaces that support pagination:
 }
 ```
 
-### 2. User Login
+### 4. User Login
 **API Endpoint**: `POST /api/auth/login`
 
 **Request Parameters**:
@@ -161,7 +227,7 @@ General parameters for interfaces that support pagination:
 }
 ```
 
-### 3. Refresh Token
+### 5. Refresh Token
 **API Endpoint**: `POST /api/auth/refresh`
 
 **Request Parameters**:
@@ -182,7 +248,7 @@ General parameters for interfaces that support pagination:
 }
 ```
 
-### 4. Logout
+### 6. Logout
 **API Endpoint**: `POST /api/auth/logout`
 **Authentication Required**: Yes
 
@@ -194,7 +260,7 @@ General parameters for interfaces that support pagination:
 }
 ```
 
-### 5. Get Current User Information
+### 7. Get Current User Information
 **API Endpoint**: `GET /api/auth/me`
 **Authentication Required**: Yes
 
@@ -248,7 +314,7 @@ General parameters for interfaces that support pagination:
 }
 ```
 
-### 6. Send Email Verification Code
+### 8. Send Email Verification Code
 **API Endpoint**: `POST /api/auth/send-email-code`
 
 **Description**: Only available when email feature is enabled (`EMAIL_ENABLED=true`)
@@ -274,7 +340,7 @@ General parameters for interfaces that support pagination:
 }
 ```
 
-### 7. Get Email Feature Configuration
+### 9. Get Email Feature Configuration
 **API Endpoint**: `GET /api/auth/email-config`
 
 **Description**: Get whether the email feature is currently enabled. Frontend uses this configuration to decide whether to display email-related fields.
@@ -290,7 +356,7 @@ General parameters for interfaces that support pagination:
 }
 ```
 
-### 8. Bind Email
+### 10. Bind Email
 **API Endpoint**: `POST /api/auth/bind-email`
 
 **Description**: Bind email for current user, only available when email feature is enabled
@@ -311,7 +377,7 @@ General parameters for interfaces that support pagination:
 }
 ```
 
-### 9. Unbind Email
+### 11. Unbind Email
 **API Endpoint**: `DELETE /api/auth/unbind-email`
 
 **Description**: Unbind email for current user, only available when email feature is enabled
@@ -326,7 +392,7 @@ General parameters for interfaces that support pagination:
 }
 ```
 
-### 10. Send Password Reset Code
+### 12. Send Password Reset Code
 **API Endpoint**: `POST /api/auth/send-reset-code`
 
 **Description**: Send password reset verification code to email, only available when email feature is enabled
@@ -347,7 +413,7 @@ General parameters for interfaces that support pagination:
 }
 ```
 
-### 11. Verify Password Reset Code
+### 13. Verify Password Reset Code
 **API Endpoint**: `POST /api/auth/verify-reset-code`
 
 **Description**: Verify if the password reset code is correct, only available when email feature is enabled
@@ -366,10 +432,10 @@ General parameters for interfaces that support pagination:
 }
 ```
 
-### 12. Reset Password
+### 14. Reset Password
 **API Endpoint**: `POST /api/auth/reset-password`
 
-**Description**: Reset password using email verification code, only available when email feature is enabled
+**Description**: Reset password using email verification code, only available when email feature is enabled. The account's sessions are invalidated before the password is updated, so old `access_token` and `refresh_token` stop working immediately.
 
 **Request Parameters**:
 | Parameter | Type | Required | Description |
@@ -708,10 +774,11 @@ General parameters for interfaces that support pagination:
 |------|------|------|------|
 | page | int | No | Page number, default 1 |
 | limit | int | No | Number of items per page, default 20 |
-| status | string | No | Status filter, `all` = published and pending review; if omitted, only published notes are returned |
 | keyword | string | No | Search keyword (title or content) |
 | category | string | No | Category ID filter |
 | sort | string | No | Sort field (created_at, view_count, like_count, etc.), default created_at |
+
+> This endpoint does not accept the `status` parameter and always returns only published (0) notes. To view all statuses of your own notes, use `GET /api/users/me/posts`.
 
 **Response Example**:
 ```json
@@ -752,6 +819,23 @@ General parameters for interfaces that support pagination:
   }
 }
 ```
+
+### 10-1. Get My Notes (All Statuses)
+**API Endpoint**: `GET /api/users/me/posts`
+**Authentication Required**: Yes
+
+**Description**: Returns the current user's notes, including published (0), pending review (2) and rejected (3), for the note management page. The `status` and `user_id` parameters are not accepted; the user is determined by the token.
+
+**Request Parameters**:
+| Parameter | Type | Required | Description |
+|------|------|------|------|
+| page | int | No | Page number, default 1 |
+| limit | int | No | Number of items per page, default 20 |
+| keyword | string | No | Search keyword (title or content) |
+| category | string | No | Category ID filter |
+| sort | string | No | Sort field, default created_at |
+
+**Response Example**: Same as "10. Get User's Published Notes".
 
 ### 11. Get Notes Liked by User
 **API Endpoint**: `GET /api/users/:id/likes`
@@ -1228,8 +1312,9 @@ General parameters for interfaces that support pagination:
 | type | Int | No | Post type filter, 1=Image/Text (note), 2=Video |
 | seed | String | No | Recommend/category channels only: pass back the `seed` from the previous page when paging; omit it for a fresh batch |
 | category | String | No | Category ID filter, supports "recommend" for recommended channel |
-| status | Int | No | Post status filter, 0=published, 1=draft, 2=pending review, 3=review rejected (default 0) |
-| user_id | Int | No | User ID filter (mandatory for viewing drafts) |
+| user_id | Int | No | User ID filter (only returns that user's published notes) |
+
+> This endpoint does not accept the `status` parameter and always returns only published (0) notes; use `GET /api/posts/drafts` for drafts.
 
 > For `category=recommend` (ranked by engagement × time decay) and regular category channels (newest first), the list is shuffled by `seed`: refreshing reshuffles, paging stays stable, and at most 2 posts from the same author appear on one page. A small corpus still returns results — never an empty page.
 
@@ -1574,12 +1659,16 @@ General parameters for interfaces that support pagination:
 **API Endpoint**: `GET /api/posts/drafts`
 **Authentication Required**: Yes
 
+**Description**: Always returns only the current user's drafts. The `status` and `user_id` parameters are not accepted.
+
 **Request Parameters**:
 | Parameter | Type | Required | Description |
 |------|------|------|------|
 | page | int | No | Page number, default 1 |
 | limit | int | No | Number of items per page, default 20 |
 | keyword | string | No | Search keyword |
+| category | string | No | Category ID filter |
+| type | int | No | Post type filter, 1=Image/Text (note), 2=Video |
 
 **Response Example**:
 ```json
@@ -1587,7 +1676,7 @@ General parameters for interfaces that support pagination:
   "code": 200,
   "message": "success",
   "data": {
-    "drafts": [
+    "posts": [
       {
         "id": 1,
         "title": "Draft Title",
@@ -1757,13 +1846,13 @@ General parameters for interfaces that support pagination:
 **Path Parameters**:
 | Parameter | Type | Required | Description |
 |------|------|------|------|
-| id | int | Yes | Comment ID |
+| id | int | Yes | Root comment ID (must be a top-level comment; replies are grouped under it by `root_id`) |
 
 **Request Parameters**:
 | Parameter | Type | Required | Description |
 |------|------|------|------|
 | page | int | No | Page number, default 1 |
-| limit | int | No | Number of items per page, default 10 |
+| limit | int | No | Number of items per page, default 20 |
 
 **Response Example**:
 ```json
@@ -1780,9 +1869,11 @@ General parameters for interfaces that support pagination:
         "user_avatar": "https://img.example.com/avatar2.jpg",
         "verified": 0,
         "parent_id": 1,
+        "root_id": 1,
         "created_at": "2025-08-30T01:00:00.000Z",
         "images": ["https://img.example.com/reply1.jpg"],
-        "liked": false
+        "liked": false,
+        "reply_to_nickname": "User 1"
       }
     ],
     "pagination": {
@@ -1797,6 +1888,8 @@ General parameters for interfaces that support pagination:
 
 **Description**:
 - The list field name is `comments`, consistent with `GET /api/posts/:id/comments`
+- Returns replies of **all levels** under the root comment, grouped by `root_id` and paged as a flat list: `parent_id` is the directly replied comment, `root_id` is the top-level comment ID
+- `reply_to_nickname` is the nickname of the replied-to user (`null` when the parent comment is missing)
 - `images` is an array of reply image URLs (from the `comment_images` table); empty array when there are no images
 
 ### 4. Delete Comment
@@ -2243,7 +2336,6 @@ The notification system supports the following types:
     "originalname": "video.mp4",
     "size": 10240000,
     "url": "https://video.example.com/1640995200000_video.mp4",
-    "filePath": "/uploads/videos/1640995200000_video.mp4",
     "coverUrl": "https://img.example.com/1640995200000_video_thumbnail.jpg"
   }
 }
@@ -2251,59 +2343,32 @@ The notification system supports the following types:
 
 **Notes**:
 - `url`: Access URL of the video file; where it is actually stored depends on `VIDEO_UPLOAD_STRATEGY` (`local` on the server disk, `r2` in a Cloudflare R2 bucket, `aliyun` in an Alibaba Cloud OSS bucket)
-- `filePath`: Storage path of the video file on the server; only returned by the `local` strategy
 - `coverUrl`: Cover image URL of the video, generated by the frontend from a video frame and uploaded together with the `thumbnail` field; null when not uploaded
 
 ---
 
-## File Access Interface
+## Media Access Interface
 
-### 1. Get Image File
-**API Endpoint**: `GET /api/files/images/:filename`
+### 1. Get Media File
+**API Endpoint**: `GET /api/media/:hash`
 **Authentication Required**: No
 
 **Path Parameters**:
 | Parameter | Type | Required | Description |
 |------|------|------|------|
-| filename  | string | Yes     | Image filename |
+| hash      | string | Yes     | SHA-256 of the file content (64 lowercase hex characters) |
 
 **Description**:
-- Access locally stored image files through API routes
-- Supported formats: jpg, jpeg, png, gif, webp
-- Automatically sets the correct Content-Type response header
-- Supports browser caching (Cache-Control: public, max-age=31536000)
-
-**Response**:
-- Success: Returns image file binary data
-- Failure: Returns JSON format error information
-
-**Error Example**:
-```json
-{
-  "code": 404,
-  "message": "File access failed"
-}
-```
-
-### 2. Get Video File
-**API Endpoint**: `GET /api/files/videos/:filename`
-**Authentication Required**: No
-
-**Path Parameters**:
-| Parameter | Type | Required | Description |
-|------|------|------|------|
-| filename  | string | Yes     | Video filename |
-
-**Description**:
-- Access locally stored video files through API routes
-- Supported formats: mp4, avi, mov, wmv, flv, webm
+- Images and videos share one access endpoint; the URL carries no extension
+- Files are stored content-addressed as `<uploadDir>/<first 2 chars of hash>/<next 2 chars>/<hash>/<hash>.<ext>`; the server derives the extension from the actual file in the hash directory
+- Supported formats: jpg, jpeg, png, gif, webp (images); mp4, avi, mov, wmv, flv, webm (videos)
 - Automatically sets the correct Content-Type response header
 - Supports browser caching (Cache-Control: public, max-age=31536000)
 - Uses streaming transfer to optimize memory usage when handling large files
 
 **Response**:
-- Success: Returns video file binary data
-- Failure: Returns JSON format error information
+- Success: Returns file binary data
+- Failure: Returns JSON format error information (400 for a malformed hash, 404 when the file does not exist)
 
 **Error Example**:
 ```json
@@ -2314,11 +2379,13 @@ The notification system supports the following types:
 ```
 
 **Security Features**:
-- Filename validation (only letters, numbers, underscores, dots, and hyphens allowed)
-- Path traversal attack prevention
-- File type validation
-- File size limit check
-- File existence validation
+- The path parameter must be a 64-character lowercase hex SHA-256; any other value returns 400 before a path is built, which rules out path traversal
+- The target path is derived entirely from the hash (`<uploadDir>/<first 2 chars>/<next 2 chars>/<hash>/`); the endpoint accepts no path segments or file extensions
+- Extension whitelist: only jpg, jpeg, png, gif, webp, mp4, avi, mov, wmv, flv and webm are recognized; a file in the hash directory without a whitelisted extension is treated as missing (404)
+- File existence validation: a missing file returns 404
+- Content-Type comes from the actual file extension and Content-Length is set by `sendFile`; Range requests are supported (video seeking, resumable downloads)
+- Size limits are not enforced here: the upload endpoint applies `IMAGE_MAX_SIZE` (default 10mb) and `VIDEO_MAX_SIZE` (default 100mb); this endpoint does not re-check file size
+- `Cache-Control: public, max-age=31536000, immutable` (365 days; content-addressed URLs never change)
 
 ---
 
@@ -2384,31 +2451,9 @@ The notification system supports the following types:
 ```
 
 ### 2. Collect/Uncollect
-**API Endpoint**: `POST /api/collections`
-**Authentication Required**: Yes
-
-**Request Parameters**:
-| Parameter | Type | Required | Description |
-|------|------|------|------|
-| post_id | int | Yes | Post ID |
-
-**Request Example**:
-```json
-{
-  "post_id": 1
-}
-```
-
-**Response Example**:
-```json
-{
-  "code": 200,
-  "message": "Collect successful",
-  "data": {
-    "collected": true
-  }
-}
-```
+Collecting and uncollecting are provided by the note endpoints; there is no separate `/api/collections` endpoint:
+- Collect: `POST /api/posts/:id/collect` — see "Note-related Interfaces - 6. Collect a Note"
+- Uncollect: `DELETE /api/posts/:id/collect` — see "Note-related Interfaces - 9. Cancel Collecting Note"
 
 ---
 
@@ -3090,10 +3135,12 @@ Administrator interfaces use JWT authentication:
 **API Endpoint**: `GET /api/admin/tags/:id`
 **Authentication Required**: Yes
 
-### 9. Certificate Audit Management
+### 9. Certificate Audit Management (verification-audit)
+
+> Verification audit (`verification-audit`) is an independent resource from note audit (`posts-audit`) and comment audit (`comments-audit`).
 
 #### 9.1 Get Certificate Application List
-**API Endpoint**: `GET /api/admin/audit`
+**API Endpoint**: `GET /api/admin/verification-audit`
 **Authentication Required**: Yes
 
 **Request Parameters**:
@@ -3149,7 +3196,7 @@ Administrator interfaces use JWT authentication:
 ```
 
 #### 9.2 Get Certificate Application Detail
-**API Endpoint**: `GET /api/admin/audit/:id`
+**API Endpoint**: `GET /api/admin/verification-audit/:id`
 **Authentication Required**: Yes
 
 **Path Parameters**:
@@ -3189,7 +3236,7 @@ Administrator interfaces use JWT authentication:
 ```
 
 #### 9.3 Approve Certificate Application
-**API Endpoint**: `PUT /api/admin/audit/:id/approve`
+**API Endpoint**: `PUT /api/admin/verification-audit/:id/approve`
 **Authentication Required**: Yes
 
 **Path Parameters**:
@@ -3216,7 +3263,7 @@ Administrator interfaces use JWT authentication:
 ```
 
 #### 9.4 Reject Certificate Application
-**API Endpoint**: `PUT /api/admin/audit/:id/reject`
+**API Endpoint**: `PUT /api/admin/verification-audit/:id/reject`
 **Authentication Required**: Yes
 
 **Path Parameters**:

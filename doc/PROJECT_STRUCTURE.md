@@ -87,7 +87,7 @@ express-project/
 | `upload.js` | `/api/upload` | 图片与视频上传 |
 | `stats.js` | `/api/stats` | 平台数据统计 |
 | `categories.js` | `/api/categories` | 分类查询 |
-| `files.js` | `/api/files` | 文件访问 |
+| `media.js` | `/api/media` | 媒体访问（图片/视频） |
 | `admin.js` | `/api/admin` | 后台管理（用户、内容、会话、管理员等） |
 | `docs.js` | `/api/system` | 站点文档的 Markdown 原文 |
 
@@ -154,7 +154,7 @@ express-project/
 | `admin/SessionManagement.vue` | `/admin/sessions` | 用户会话管理 |
 | `admin/AdminSessionManagement.vue` | `/admin/admin-sessions` | 管理员会话管理 |
 | `admin/AdminManagement.vue` | `/admin/admins` | 管理员管理 |
-| `admin/AuditManagement.vue` | `/admin/audit` | 认证审核 |
+| `admin/AuditManagement.vue` | `/admin/verification-audit` | 认证审核 |
 
 ## 请求生命周期
 

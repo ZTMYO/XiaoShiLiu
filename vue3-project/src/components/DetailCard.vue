@@ -298,7 +298,7 @@
                       </div>
                     </div>
 
-                    <div v-if="comment.replies && comment.replies.length > 0" class="replies-list">
+                    <div v-if="comment.reply_count > 0 || (comment.replies && comment.replies.length > 0)" class="replies-list">
                       <div v-for="reply in getDisplayedReplies(comment.replies, comment.id)" :key="reply.id"
                         class="reply-item" :data-comment-id="String(reply.id)">
                         <div class="reply-avatar-container">
@@ -367,14 +367,21 @@
                         </div>
                       </div>
 
-                      <div v-if="comment.replies.length > 2" class="replies-toggle">
-                        <button class="toggle-replies-btn" @click="toggleRepliesExpanded(comment.id)">
+                      <div v-if="isRepliesExpanded(comment.id) || getHiddenRepliesCount(comment) > 0" class="replies-toggle">
+                        <button class="toggle-replies-btn" @click="toggleRepliesExpanded(comment)">
                           <template v-if="!isRepliesExpanded(comment.id)">
-                            展开 {{ getHiddenRepliesCount(comment.replies, comment.id) }} 条回复
+                            展开剩余 {{ getHiddenRepliesCount(comment) }} 条回复
+                          </template>
+                          <template v-else-if="comment.repliesLoading && !comment.repliesLoaded">
+                            加载中...
                           </template>
                           <template v-else>
                             收起回复
                           </template>
+                        </button>
+                        <button v-if="isRepliesExpanded(comment.id) && hasMoreRepliesToShow(comment)"
+                          class="toggle-replies-btn" :disabled="comment.repliesLoading" @click="loadMoreReplies(comment)">
+                          {{ comment.repliesLoading ? '加载中...' : '加载更多回复' }}
                         </button>
                       </div>
                     </div>
@@ -1038,6 +1045,8 @@ const fetchComments = async () => {
     if (latestComments && latestComments.length > 0) {
       // 无论是否登录都初始化评论点赞状态，未登录用户只显示点赞数量，不显示点赞状态
       commentLikeStore.initCommentsLikeStates(latestComments)
+      // 首屏自动加载每个评论的第一页回复，折叠状态下仍只展示前两条
+      autoLoadFirstReplies(latestComments)
     }
   } catch (error) {
     console.error(`获取笔记[${props.item.id}]评论失败:`, error)
@@ -1082,6 +1091,9 @@ const loadMoreComments = async () => {
       sort: commentSortOrder.value
     })
 
+    // 新加载的评论同样自动加载第一页回复
+    autoLoadFirstReplies(comments.value)
+
     // 加载后：DOM 更新完成后，恢复滚动位置
     nextTick(() => {
       const scrollContainer = (window.innerWidth <= 768 && contentSection.value) ? contentSection.value : scrollableContent.value
@@ -1121,9 +1133,13 @@ const locateNewComment = async (commentId, replyingToInfo) => {
         }
       }
 
-      // 展开顶级父评论的回复列表
+      // 展开顶级父评论的回复列表；未加载过时先加载第一页
       if (topLevelParentId) {
         expandedReplies.value.add(topLevelParentId)
+        const topLevelComment = comments.value.find(c => c.id === topLevelParentId)
+        if (topLevelComment && !topLevelComment.repliesLoaded) {
+          await fetchRepliesPage(topLevelComment, 1)
+        }
       }
     }
 
@@ -1244,6 +1260,20 @@ const locateTargetComment = async () => {
         await loadMoreComments()
         await nextTick()
         targetComment = findCommentInCurrent()
+        attempts++
+      }
+    }
+
+    // 如果目标在还没加载的回复页里，和上面翻评论一样逐页加载后再找
+    if (!targetComment && hasMoreRepliesToLoad()) {
+      let maxAttempts = 50 // 每加载一页回复算一次，防止异常数据下死循环
+      let attempts = 0
+
+      while (!targetComment && hasMoreRepliesToLoad() && attempts < maxAttempts) {
+        const loaded = await loadNextRepliesPage()
+        await nextTick()
+        targetComment = findCommentInCurrent()
+        if (!loaded) break // 本页没有新回复，避免无效翻页
         attempts++
       }
     }
@@ -1454,6 +1484,7 @@ const performDeleteReply = async (reply, commentId) => {
 
         // 使用后端返回的删除数量来更新总数
         const deletedCount = response.data?.deletedCount || 1
+        targetComment.reply_count = Math.max((targetComment.reply_count || 0) - deletedCount, 0)
         commentStore.updateComments(props.item.id, {
           comments: currentComments.comments,
           total: currentComments.total - deletedCount
@@ -1720,6 +1751,7 @@ const setCommentSort = async (order) => {
     const latestComments = comments.value
     if (latestComments && latestComments.length > 0) {
       commentLikeStore.initCommentsLikeStates(latestComments)
+      autoLoadFirstReplies(latestComments)
     }
   } catch (error) {
     console.error('重新排序评论失败:', error)
@@ -2217,16 +2249,69 @@ const getAuthorUserHoverConfig = () => {
 }
 
 
-const toggleRepliesExpanded = (commentId) => {
-  if (expandedReplies.value.has(commentId)) {
-    expandedReplies.value.delete(commentId)
-  } else {
-    expandedReplies.value.add(commentId)
+const toggleRepliesExpanded = async (comment) => {
+  if (expandedReplies.value.has(comment.id)) {
+    expandedReplies.value.delete(comment.id)
+    return
   }
+
+  expandedReplies.value.add(comment.id)
+
+  // 首次展开只加载第一页回复，更多回复由用户点击“加载更多回复”按需加载
+  if (!comment.repliesLoaded && (comment.reply_count || 0) > 0) {
+    await fetchRepliesPage(comment, 1)
+    // 加载失败时回滚展开状态，避免展开后空白且没有重试入口
+    if (!comment.repliesLoaded) {
+      expandedReplies.value.delete(comment.id)
+    }
+  }
+}
+
+// 加载指定页的回复（一次只取一页；同一评论的请求由 store 复用）
+const fetchRepliesPage = async (comment, page) => {
+  const replies = await commentStore.fetchReplies(props.item.id, comment.id, page)
+  if (replies.length > 0) {
+    commentLikeStore.initCommentsLikeStates(replies)
+  }
+}
+
+// 首屏自动加载每个评论的第一页回复；折叠时仍只展示前两条，更多页需用户点击
+const autoLoadFirstReplies = (commentList) => {
+  (commentList || []).forEach(comment => {
+    if ((comment.reply_count || 0) > 0 && !comment.repliesLoaded && !comment.repliesLoading) {
+      fetchRepliesPage(comment, 1)
+    }
+  })
+}
+
+const loadMoreReplies = async (comment) => {
+  if (comment.repliesLoading || !hasMoreRepliesToShow(comment)) return
+  await fetchRepliesPage(comment, (comment.repliesPage || 0) + 1)
+}
+
+// 是否还有未加载的回复页（定位目标评论时按页补齐）
+const hasMoreRepliesToLoad = () => {
+  return comments.value.some(comment => (comment.replies || []).length < (comment.reply_count || 0))
+}
+
+// 加载下一条评论的下一页回复，返回本页是否取到新回复
+const loadNextRepliesPage = async () => {
+  const comment = comments.value.find(item => (item.replies || []).length < (item.reply_count || 0))
+  if (!comment) return false
+  const loadedCount = (comment.replies || []).length
+  await fetchRepliesPage(comment, (comment.repliesPage || 0) + 1)
+  return (comment.replies || []).length > loadedCount
 }
 
 const isRepliesExpanded = (commentId) => {
   return expandedReplies.value.has(commentId)
+}
+
+// 是否还有未加载的回复页
+const hasMoreRepliesToShow = (comment) => {
+  if (!comment) return false
+  if (!comment.repliesLoaded) return (comment.reply_count || 0) > 0
+  return !!comment.repliesHasMore
 }
 
 const getDisplayedReplies = (replies, commentId) => {
@@ -2235,9 +2320,12 @@ const getDisplayedReplies = (replies, commentId) => {
   return isRepliesExpanded(commentId) ? replies : replies.slice(0, 2)
 }
 
-const getHiddenRepliesCount = (replies, commentId) => {
-  if (!replies || replies.length <= 2) return 0
-  return isRepliesExpanded(commentId) ? 0 : replies.length - 2
+// 折叠状态下列表最多显示 2 条，其余通过“展开”加载
+const getHiddenRepliesCount = (comment) => {
+  const total = comment.reply_count || 0
+  const loadedCount = comment.replies ? comment.replies.length : 0
+  const visibleCount = isRepliesExpanded(comment.id) ? loadedCount : Math.min(loadedCount, 2)
+  return Math.max(total - visibleCount, 0)
 }
 
 const handleImageLoad = (event, index) => {
@@ -2609,6 +2697,8 @@ const handleSendComment = async () => {
           likeCount: response.data.like_count || 0,
           isLiked: response.data.liked || false,
           parent_id: response.data.parent_id,
+          root_id: response.data.root_id || null,
+          created_at: response.data.created_at, // 原始时间，供分页合并后排序
           images: response.data.images || imageUrls,
           replies: [],
           reply_count: response.data.reply_count || 0,
@@ -4164,6 +4254,9 @@ function handleAvatarError(event) {
 
 /* 回复展开/折叠按钮样式 */
 .replies-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
   margin-top: 8px;
   padding-left: 32px;
   /* 与回复项对齐 */

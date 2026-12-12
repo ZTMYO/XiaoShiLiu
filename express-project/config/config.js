@@ -18,9 +18,9 @@ const config = {
   // 服务器配置
   server: {
     port: process.env.PORT || 3001,
-    // 生产环境有 Nginx 反代时必须设为 true，否则 req.ip 恒为 Nginx 的 IP，
-    // 限流会对全站用户共用同一个计数器（A 触发上限 → 全站 429）
-    trustProxy: process.env.TRUST_PROXY === 'true',
+    // trust proxy 为反向代理跳数，默认 0 不信任任何代理；
+    // 反代部署需按跳数设置为 1（前端 Nginx → 后端），否则 req.ip 恒为 Nginx 的 IP，限流会把全站用户算进同一个桶
+    trustProxy: parseInt(process.env.TRUST_PROXY) || 0,
     env: process.env.NODE_ENV || 'development'
   },
 
@@ -112,7 +112,7 @@ const config = {
       windowMs: 60 * 1000,
       max: parseInt(process.env.RATE_LIMIT_SUGGEST_MAX) || 120
     },
-    // 登录失败锁定：同账号 15 分钟 5 次后临时锁定
+    // 登录失败锁定：同账号+来源 IP 15 分钟 5 次后临时锁定（按 IP 隔离，避免匿名锁死他人账号）
     loginLock: {
       windowMs: 15 * 60 * 1000,
       maxFailures: 5
@@ -144,17 +144,16 @@ const config = {
 
   // 上传配置
   upload: {
+    // 本地统一存储根目录，文件按 <uploadDir>/<sha256 前2位>/<sha256 第3-4位>/<sha256>/<sha256>.<ext> 存放
+    local: {
+      uploadDir: process.env.LOCAL_UPLOAD_DIR || 'uploads'
+    },
     // 图片上传配置
     image: {
       maxSize: process.env.IMAGE_MAX_SIZE || '10mb',
       allowedTypes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'],
       // 图片上传策略配置
       strategy: process.env.IMAGE_UPLOAD_STRATEGY || 'imagehost', // 'local', 'imagehost', 'r2' 或 'aliyun'
-      // 本地存储配置
-      local: {
-        uploadDir: process.env.IMAGE_LOCAL_UPLOAD_DIR || 'uploads/images',
-        baseUrl: process.env.LOCAL_BASE_URL || 'http://localhost:3001'
-      },
       // 第三方图床配置
       imagehost: {
         apiUrl: process.env.IMAGEHOST_API_URL || 'https://api.xinyew.cn/api/360tc',
@@ -176,9 +175,7 @@ const config = {
         accessKeyId: process.env.OSS_ACCESS_KEY_ID,
         accessKeySecret: process.env.OSS_ACCESS_KEY_SECRET,
         bucketName: process.env.OSS_BUCKET_NAME,
-        publicUrl: process.env.OSS_PUBLIC_URL, // 可选：自定义域名或 CDN
-        // 对象前缀，用于按环境或用途隔离图片
-        imagePrefix: process.env.OSS_IMAGE_PREFIX || 'images/'
+        publicUrl: process.env.OSS_PUBLIC_URL // 可选：自定义域名或 CDN
       }
     },
     // 视频上传配置
@@ -187,11 +184,6 @@ const config = {
       allowedTypes: ['video/mp4', 'video/avi', 'video/mov', 'video/wmv', 'video/flv', 'video/webm'],
       // 视频上传策略配置（不支持第三方图床）
       strategy: process.env.VIDEO_UPLOAD_STRATEGY || 'local', // 'local'、'r2' 或 'aliyun'
-      // 本地存储配置
-      local: {
-        uploadDir: process.env.VIDEO_LOCAL_UPLOAD_DIR || 'uploads/videos',
-        baseUrl: process.env.LOCAL_BASE_URL || 'http://localhost:3001'
-      },
       // Cloudflare R2配置
       r2: {
         accountId: process.env.R2_ACCOUNT_ID,
@@ -208,17 +200,9 @@ const config = {
         accessKeyId: process.env.OSS_ACCESS_KEY_ID,
         accessKeySecret: process.env.OSS_ACCESS_KEY_SECRET,
         bucketName: process.env.OSS_BUCKET_NAME,
-        publicUrl: process.env.OSS_PUBLIC_URL, // 可选：自定义域名或 CDN
-        // 对象前缀，用于按环境或用途隔离视频
-        videoPrefix: process.env.OSS_VIDEO_PREFIX || 'videos/'
+        publicUrl: process.env.OSS_PUBLIC_URL // 可选：自定义域名或 CDN
       }
     }
-  },
-
-  // API配置
-  api: {
-    baseUrl: process.env.API_BASE_URL || 'http://localhost:3001',
-    timeout: 30000
   },
 
   // 分页配置

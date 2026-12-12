@@ -1058,12 +1058,16 @@ const commentsCrudConfig = {
       return { isValid: false, message: '笔记不存在' }
     }
 
-    // 如果是回复评论，检查父评论存在且属于同一笔记
+    // 如果是回复评论，检查父评论存在且属于同一笔记，并补写所属根评论
     if (parent_id) {
-      const [parentResult] = await pool.execute('SELECT id FROM comments WHERE id = ? AND post_id = ?',[String(parent_id), String(post_id)])
+      const [parentResult] = await pool.execute('SELECT id, root_id FROM comments WHERE id = ? AND post_id = ?',[String(parent_id), String(post_id)])
       if (parentResult.length === 0) {
         return { isValid: false, message: '父评论不存在或不属于该笔记' }
       }
+      data.root_id = parentResult[0].root_id || parentResult[0].id
+    } else {
+      // 顶级评论的 root_id 必须为空，避免请求体注入破坏不变量（顶层评论不应计入任何根的回复）
+      delete data.root_id
     }
 
     return { isValid: true }
@@ -2789,8 +2793,9 @@ router.get('/monitor/activities', adminAuth, async (req, res) => {
   }
 })
 
-// 认证管理 CRUD 配置
-const auditCrudConfig = {
+// 认证审核（verification-audit）CRUD 配置
+// 数据表为 user_verification，与笔记审核（posts-audit）、评论审核（comments-audit）是相互独立的审核队列
+const verificationAuditCrudConfig = {
   table: 'user_verification',
   name: '认证管理',
   requiredFields: ['user_id', 'type', 'real_name', 'id_card'],
@@ -2926,16 +2931,17 @@ const auditCrudConfig = {
   }
 }
 
-const auditHandlers = createCrudHandlers(auditCrudConfig)
+const verificationAuditHandlers = createCrudHandlers(verificationAuditCrudConfig)
 
-// 认证管理路由
-router.post('/audit', adminAuth, auditHandlers.create)
-router.put('/audit/:id', adminAuth, auditHandlers.update)
-router.delete('/audit/:id', adminAuth, auditHandlers.deleteOne)
-router.delete('/audit', adminAuth, auditHandlers.deleteMany)
+// 认证审核（verification-audit）路由
+// 显式使用 verification-audit 前缀，避免与笔记审核（posts-audit）、评论审核（comments-audit）混淆
+router.post('/verification-audit', adminAuth, verificationAuditHandlers.create)
+router.put('/verification-audit/:id', adminAuth, verificationAuditHandlers.update)
+router.delete('/verification-audit/:id', adminAuth, verificationAuditHandlers.deleteOne)
+router.delete('/verification-audit', adminAuth, verificationAuditHandlers.deleteMany)
 
-// 认证审核统计（必须注册在 /audit/:id 之前，避免 stats 被当作 :id 拦截）
-router.get('/audit/stats', adminAuth, async (req, res) => {
+// 认证审核统计（必须注册在 /verification-audit/:id 之前，避免 stats 被当作 :id 拦截）
+router.get('/verification-audit/stats', adminAuth, async (req, res) => {
   try {
     const [[pendingRow]] = await pool.execute('SELECT COUNT(*) AS pending FROM user_verification WHERE status = 0')
     res.json({
@@ -2954,9 +2960,9 @@ router.get('/audit/stats', adminAuth, async (req, res) => {
   }
 })
 
-router.get('/audit/:id', adminAuth, async (req, res) => {
+router.get('/verification-audit/:id', adminAuth, async (req, res) => {
   try {
-    const result = await auditCrudConfig.customQueries.getOne(req)
+    const result = await verificationAuditCrudConfig.customQueries.getOne(req)
     if (!result) {
       return res.status(HTTP_STATUS.NOT_FOUND).json({
         code: RESPONSE_CODES.NOT_FOUND,
@@ -2978,14 +2984,14 @@ router.get('/audit/:id', adminAuth, async (req, res) => {
   }
 })
 
-router.get('/audit', adminAuth, createAdminListRoute(auditCrudConfig, {
+router.get('/verification-audit', adminAuth, createAdminListRoute(verificationAuditCrudConfig, {
   successMessage: '获取认证列表成功',
   errorMessage: '获取认证列表失败',
   includeError: true
 }))
 
 // 审核通过
-router.put('/audit/:id/approve', adminAuth, async (req, res) => {
+router.put('/verification-audit/:id/approve', adminAuth, async (req, res) => {
   try {
     const { id } = req.params
     const { remark } = req.body
@@ -3002,35 +3008,36 @@ router.put('/audit/:id/approve', adminAuth, async (req, res) => {
 
     const { user_id, type } = verificationResult[0]
 
-    // 开始事务
-    await pool.query('START TRANSACTION')
-
+    // 事务必须绑定同一个池连接；pool.query 每次可能取到不同连接，不能用于事务
+    const connection = await pool.getConnection()
     try {
+      await connection.beginTransaction()
+
       // 更新认证状态为通过 (1)
-      await pool.query('UPDATE user_verification SET status = 1 WHERE id = ?', [id])
+      await connection.execute('UPDATE user_verification SET status = 1 WHERE id = ?', [id])
 
       // 根据认证类型更新用户的verified字段
       // type: 1-官方认证, 2-个人认证
       const verifiedValue = type === 1 ? 1 : (type === 2 ? 2 : 0)
-      await pool.query('UPDATE users SET verified = ? WHERE id = ?', [verifiedValue, user_id])
+      await connection.execute('UPDATE users SET verified = ? WHERE id = ?', [verifiedValue, user_id])
 
       // 更新audit表中的审核记录
-      await pool.query(
+      await connection.execute(
         'UPDATE audit SET status = 1, admin_id = ?, audit_time = NOW() WHERE type = ? AND target_id = ? AND status = 0',
         [adminId, type, user_id]
       )
 
-      // 提交事务
-      await pool.query('COMMIT')
+      await connection.commit()
 
       res.json({
         code: RESPONSE_CODES.SUCCESS,
         message: '审核通过成功'
       })
     } catch (error) {
-      // 回滚事务
-      await pool.query('ROLLBACK')
+      await connection.rollback()
       throw error
+    } finally {
+      connection.release()
     }
   } catch (error) {
     console.error('审核通过失败:', error)
@@ -3043,7 +3050,7 @@ router.put('/audit/:id/approve', adminAuth, async (req, res) => {
 })
 
 // 拒绝申请
-router.put('/audit/:id/reject', adminAuth, async (req, res) => {
+router.put('/verification-audit/:id/reject', adminAuth, async (req, res) => {
   try {
     const { id } = req.params
     const { remark } = req.body
@@ -3060,33 +3067,34 @@ router.put('/audit/:id/reject', adminAuth, async (req, res) => {
 
     const { user_id, type } = verificationResult[0]
 
-    // 开始事务
-    await pool.query('START TRANSACTION')
-
+    // 事务必须绑定同一个池连接；pool.query 每次可能取到不同连接，不能用于事务
+    const connection = await pool.getConnection()
     try {
+      await connection.beginTransaction()
+
       // 更新认证状态为拒绝 (2)
-      await pool.query('UPDATE user_verification SET status = 2 WHERE id = ?', [id])
+      await connection.execute('UPDATE user_verification SET status = 2 WHERE id = ?', [id])
 
       // 拒绝认证申请时，将用户的verified字段设置为0（未认证）
-      await pool.query('UPDATE users SET verified = 0 WHERE id = ?', [user_id])
+      await connection.execute('UPDATE users SET verified = 0 WHERE id = ?', [user_id])
 
       // 更新audit表中的审核记录
-      await pool.query(
+      await connection.execute(
         'UPDATE audit SET status = 2, admin_id = ?, audit_time = NOW() WHERE type = ? AND target_id = ? AND status = 0',
         [adminId, type, user_id]
       )
 
-      // 提交事务
-      await pool.query('COMMIT')
+      await connection.commit()
 
       res.json({
         code: RESPONSE_CODES.SUCCESS,
         message: '拒绝申请成功'
       })
     } catch (error) {
-      // 回滚事务
-      await pool.query('ROLLBACK')
+      await connection.rollback()
       throw error
+    } finally {
+      connection.release()
     }
   } catch (error) {
     console.error('拒绝申请失败:', error)

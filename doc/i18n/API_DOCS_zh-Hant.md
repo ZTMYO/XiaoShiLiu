@@ -5,7 +5,7 @@
 - **版本**: v1.3.3
 - **基礎URL**: `http://localhost:3001`
 - **數據庫**: xiaoshiliu (MySQL)
-- **更新時間**: 2026-10-08
+- **更新時間**: 2026-12-09
 
 ## 通用說明
 
@@ -56,12 +56,12 @@ Authorization: Bearer <access_token>
 | 401 | 訪問令牌缺失 | 請求頭未攜帶 `Authorization` |
 | 401 | 無效的訪問令牌 | 令牌格式錯誤、簽名校驗失敗或已過期 |
 | 401 | 用戶不存在或已被禁用 | 令牌對應的用戶已刪除或被禁用 |
-| 401 | 會話已過期，請重新登錄 | 會話記錄已失效（退出登錄、重新登錄或超過有效期） |
+| 401 | 會話已過期，請重新登錄 | 會話記錄已失效（退出登錄、重新登錄、修改/重置密碼或超過有效期） |
 | 403 | 賬戶已被禁用 | 登錄時檢測到 `is_active = 0` |
 
 **單會話機制**
 
-同一用戶同時只保留一個有效會話：調用登錄接口會把該用戶此前所有會話置為失效，舊設備上的令牌隨即返回 401。退出登錄只失效當前設備對應的會話。
+同一用戶同時只保留一個有效會話：調用登錄接口會把該用戶此前所有會話置為失效，舊設備上的令牌隨即返回 401。退出登錄只失效當前設備對應的會話。修改密碼會吊銷除當前設備外的全部會話；通過郵箱重置密碼會吊銷該賬號的全部會話，舊 `access_token` 與 `refresh_token` 同時失效。
 
 **關於 `expires_in`**
 
@@ -76,7 +76,73 @@ Authorization: Bearer <access_token>
 
 ## 認證相關接口
 
-### 1. 用戶註冊
+### 1. 圖形驗證碼
+**接口地址**: `GET /api/auth/captcha`
+
+**功能說明**:
+- 返回 SVG 格式的圖形驗證碼，用於註冊時的人機校驗
+- 驗證碼 30 秒內有效，校驗成功後立即失效，超時或不存在均返回 400
+- 已排除易混淆字符 `0`、`o`、`1`、`i`、`l`、`c`、`C`、`I`
+- 字體從 `express-project/fonts` 目錄隨機載入，目錄不存在時使用預設字體
+
+**請求示例**:
+```http
+GET /api/auth/captcha
+```
+
+**響應示例**:
+```json
+{
+  "code": 200,
+  "data": {
+    "captchaId": "1725690000000a1b2c3d4e5",
+    "captchaSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"150\" height=\"50\">...</svg>"
+  },
+  "message": "驗證碼生成成功"
+}
+```
+
+**響應欄位**:
+| 名稱 | 類型 | 說明 |
+|------|------|------|
+| data.captchaId | string | 驗證碼ID，註冊時與 captchaText 一併提交 |
+| data.captchaSvg | string | SVG 圖形驗證碼原文，前端直接渲染為圖片 |
+
+### 2. 檢查小石榴號是否可用
+**接口地址**: `GET /api/auth/check-user-id`
+
+**請求參數**:
+| 參數 | 類型 | 必填 | 說明 |
+|------|------|------|------|
+| user_id | string | 是 | 待檢查的小石榴號（query 參數） |
+
+**功能說明**:
+- 註冊頁即時校驗小石榴號是否已被佔用
+- 僅查詢 users 表是否存在該 user_id，不做長度與字符格式校驗
+- 小石榴號可用時 isUnique 為 true，已被佔用為 false
+
+**請求示例**:
+```http
+GET /api/auth/check-user-id?user_id=user001
+```
+
+**響應示例**:
+```json
+{
+  "code": 200,
+  "data": {
+    "isUnique": true
+  },
+  "message": "小石榴號可用"
+}
+```
+
+**響應欄位**:
+| 名稱 | 類型 | 說明 |
+|------|------|------|
+| data.isUnique | boolean | true 表示可用，false 表示已被佔用 |
+
+### 3. 用戶註冊
 **接口地址**: `POST /api/auth/register`
 
 **請求參數**:
@@ -125,7 +191,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 2. 用戶登錄
+### 4. 用戶登錄
 **接口地址**: `POST /api/auth/login`
 
 **請求參數**:
@@ -161,7 +227,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 3. 刷新令牌
+### 5. 刷新令牌
 **接口地址**: `POST /api/auth/refresh`
 
 **請求參數**:
@@ -182,7 +248,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 4. 退出登錄
+### 6. 退出登錄
 **接口地址**: `POST /api/auth/logout`
 **需要認證**: 是
 
@@ -194,7 +260,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 5. 取得當前用戶信息
+### 7. 取得當前用戶信息
 **接口地址**: `GET /api/auth/me`
 **需要認證**: 是
 
@@ -248,7 +314,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 6. 發送郵箱驗證碼
+### 8. 發送郵箱驗證碼
 **接口地址**: `POST /api/auth/send-email-code`
 
 **說明**: 僅在郵件功能啟用時可用（`EMAIL_ENABLED=true`）
@@ -274,7 +340,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 7. 獲取郵件功能配置
+### 9. 獲取郵件功能配置
 **接口地址**: `GET /api/auth/email-config`
 
 **說明**: 獲取當前郵件功能是否啟用，前端根據此配置決定是否顯示郵箱相關字段
@@ -290,7 +356,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 8. 綁定郵箱
+### 10. 綁定郵箱
 **接口地址**: `POST /api/auth/bind-email`
 
 **說明**: 為當前用戶綁定郵箱，僅在郵件功能啟用時可用
@@ -311,7 +377,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 9. 解除郵箱綁定
+### 11. 解除郵箱綁定
 **接口地址**: `DELETE /api/auth/unbind-email`
 
 **說明**: 解除當前用戶的郵箱綁定，僅在郵件功能啟用時可用
@@ -326,7 +392,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 10. 發送找回密碼驗證碼
+### 12. 發送找回密碼驗證碼
 **接口地址**: `POST /api/auth/send-reset-code`
 
 **說明**: 發送找回密碼用郵箱驗證碼，僅在郵件功能啟用時可用
@@ -347,7 +413,7 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 11. 驗證找回密碼驗證碼
+### 13. 驗證找回密碼驗證碼
 **接口地址**: `POST /api/auth/verify-reset-code`
 
 **說明**: 驗證找回密碼驗證碼是否正確，僅在郵件功能啟用時可用
@@ -366,10 +432,10 @@ Authorization: Bearer <access_token>
 }
 ```
 
-### 12. 重置密碼
+### 14. 重置密碼
 **接口地址**: `POST /api/auth/reset-password`
 
-**說明**: 通過郵箱驗證碼重置密碼，僅在郵件功能啟用時可用
+**說明**: 通過郵箱驗證碼重置密碼，僅在郵件功能啟用時可用。重置會先吊銷該賬號的全部會話，再更新密碼，舊 `access_token` 與 `refresh_token` 立即失效。
 
 **請求參數**:
 | 參數 | 類型 | 必填 | 說明 |
@@ -708,10 +774,11 @@ Authorization: Bearer <access_token>
 |------|------|------|------|
 | page | int | 否 | 頁碼，預設1 |
 | limit | int | 否 | 每頁數量，預設20 |
-| status | string | 否 | 狀態篩選，`all`=已發布和待審核，不傳則只查詢已發布 |
 | keyword | string | 否 | 搜尋關鍵詞（標題或內容） |
 | category | string | 否 | 分類ID篩選 |
 | sort | string | 否 | 排序字段（created_at, view_count, like_count等），預設created_at |
+
+> 本接口不接受 `status` 參數，固定只返回已發布（0）的筆記。本人查看全部狀態請使用 `GET /api/users/me/posts`。
 
 **響應示例**:
 ```json
@@ -752,6 +819,23 @@ Authorization: Bearer <access_token>
   }
 }
 ```
+
+### 10-1. 取得本人發布的筆記（全部狀態）
+**接口地址**: `GET /api/users/me/posts`
+**需要認證**: 是
+
+**說明**: 返回當前登錄用戶的筆記，包含已發布（0）、待審核（2）、審核未通過（3），用於筆記管理頁。不接受 `status`、`user_id` 參數，用戶由 Token 確定。
+
+**請求參數**:
+| 參數 | 類型 | 必填 | 說明 |
+|------|------|------|------|
+| page | int | 否 | 頁碼，預設1 |
+| limit | int | 否 | 每頁數量，預設20 |
+| keyword | string | 否 | 搜尋關鍵詞（標題或內容） |
+| category | string | 否 | 分類ID篩選 |
+| sort | string | 否 | 排序字段，預設created_at |
+
+**響應示例**: 與「10. 取得用戶發布的筆記」一致。
 
 ### 11. 取得用戶按讚的筆記
 **接口地址**: `GET /api/users/:id/likes`
@@ -1228,8 +1312,9 @@ Authorization: Bearer <access_token>
 | type | int | 否 | 筆記類型篩選，1=圖文，2=視頻 |
 | seed | string | 否 | 推薦/分類頻道：翻頁時帶回上一頁的 `seed`，不傳則是新一批 |
 | category | string | 否 | 分類ID篩選，支持"recommend"推薦頻道 |
-| status | int | 否 | 筆記狀態篩選，0=已發布，1=草稿，2=待審核，3=審核未通過（預設0） |
-| user_id | int | 否 | 用戶ID篩選（查看草稿時會強制為當前用戶） |
+| user_id | int | 否 | 用戶ID篩選（僅返回該用戶的已發布筆記） |
+
+> 本接口不接受 `status` 參數，固定只返回已發布（0）的筆記；草稿請使用 `GET /api/posts/drafts`。
 
 > `category=recommend`（按互動量×時間衰減）與普通分類頻道（按時間倒序）都會按 seed 洗牌：刷新換序、翻頁不重複，同頁同作者最多 2 篇；筆記很少也不會空頁。
 
@@ -1573,12 +1658,16 @@ Authorization: Bearer <access_token>
 **接口地址**: `GET /api/posts/drafts`
 **需要認證**: 是
 
+**說明**: 固定只返回當前登錄用戶的草稿，不接受 `status`、`user_id` 參數。
+
 **請求參數**:
 | 參數 | 類型 | 必填 | 說明 |
 |------|------|------|------|
 | page | int | 否 | 頁碼，預設1 |
 | limit | int | 否 | 每頁數量，預設20 |
 | keyword | string | 否 | 搜尋關鍵詞 |
+| category | string | 否 | 分類ID篩選 |
+| type | int | 否 | 筆記類型篩選，1=圖文，2=視頻 |
 
 **響應示例**:
 ```json
@@ -1586,7 +1675,7 @@ Authorization: Bearer <access_token>
   "code": 200,
   "message": "success",
   "data": {
-    "drafts": [
+    "posts": [
       {
         "id": 1,
         "title": "草稿標題",
@@ -1757,13 +1846,13 @@ Authorization: Bearer <access_token>
 **路徑參數**:
 | 參數 | 類型 | 必填 | 說明 |
 |------|------|------|------|
-| id | int | 是 | 評論ID |
+| id | int | 是 | 根評論ID（必須是頂級評論，回覆按 `root_id` 歸併到它） |
 
 **請求參數**:
 | 參數 | 類型 | 必填 | 說明 |
 |------|------|------|------|
 | page | int | 否 | 頁碼，預設1 |
-| limit | int | 否 | 每頁數量，預設10 |
+| limit | int | 否 | 每頁數量，預設20 |
 
 **響應示例**:
 ```json
@@ -1780,9 +1869,11 @@ Authorization: Bearer <access_token>
         "user_avatar": "https://img.example.com/avatar2.jpg",
         "verified": 0,
         "parent_id": 1,
+        "root_id": 1,
         "created_at": "2025-08-30T01:00:00.000Z",
         "images": ["https://img.example.com/reply1.jpg"],
-        "liked": false
+        "liked": false,
+        "reply_to_nickname": "用戶1"
       }
     ],
     "pagination": {
@@ -1797,6 +1888,8 @@ Authorization: Bearer <access_token>
 
 **說明**:
 - 列表欄位名為 `comments`，與 `GET /api/posts/:id/comments` 保持一致
+- 回傳該根評論下**所有層級**的回覆，按 `root_id` 歸併後扁平分頁：`parent_id` 是直接回覆對象，`root_id` 是所屬頂級評論 ID
+- `reply_to_nickname` 為被回覆者暱稱（父評論缺失時為 `null`）
 - `images` 為回覆圖片 URL 陣列（來自 `comment_images` 表），無圖片時為空陣列
 
 ### 4. 刪除評論
@@ -2244,7 +2337,6 @@ Authorization: Bearer <access_token>
     "originalname": "video.mp4",
     "size": 10240000,
     "url": "https://video.example.com/1640995200000_video.mp4",
-    "filePath": "/uploads/videos/1640995200000_video.mp4",
     "coverUrl": "https://img.example.com/1640995200000_video_thumbnail.jpg"
   }
 }
@@ -2252,59 +2344,32 @@ Authorization: Bearer <access_token>
 
 **說明**:
 - `url`: 視頻文件的訪問URL，實際存儲位置由 `VIDEO_UPLOAD_STRATEGY` 決定（`local` 存在伺服器磁碟、`r2` 存到 Cloudflare R2、`aliyun` 存到阿里雲 OSS）
-- `filePath`: 視頻文件在伺服器上的存儲路徑，僅 `local` 策略返回
 - `coverUrl`: 視頻封面圖片URL，由前端從視頻中截幀生成並隨 `thumbnail` 欄位一起上傳，未上傳時為 null
 
 ---
 
-## 檔案存取接口
+## 媒體存取接口
 
-### 1. 獲取圖片檔案
-**接口地址**: `GET /api/files/images/:filename`
+### 1. 獲取媒體檔案
+**接口地址**: `GET /api/media/:hash`
 **需要認證**: 否
 
 **路徑參數**:
 | 參數 | 類型 | 必填 | 說明 |
 |------|------|------|------|
-| filename | string | 是 | 圖片檔案名 |
+| hash | string | 是 | 檔案內容的 SHA-256（64 位小寫十六進位） |
 
 **說明**:
-- 透過 API 路由存取本地儲存的圖片檔案
-- 支援格式: jpg, jpeg, png, gif, webp
-- 自動設定正確的 Content-Type 響應標頭
-- 支援瀏覽器快取（Cache-Control: public, max-age=31536000）
-
-**響應**:
-- 成功: 回傳圖片檔案二進位數據
-- 失敗: 回傳 JSON 格式的錯誤資訊
-
-**錯誤示例**:
-```json
-{
-  "code": 404,
-  "message": "檔案存取失敗"
-}
-```
-
-### 2. 獲取影片檔案
-**接口地址**: `GET /api/files/videos/:filename`
-**需要認證**: 否
-
-**路徑參數**:
-| 參數 | 類型 | 必填 | 說明 |
-|------|------|------|------|
-| filename | string | 是 | 影片檔案名 |
-
-**說明**:
-- 透過 API 路由存取本地儲存的影片檔案
-- 支援格式: mp4, avi, mov, wmv, flv, webm
+- 圖片與影片共用同一存取入口，URL 中不帶副檔名
+- 檔案按內容尋址儲存：`<uploadDir>/<hash 前2位>/<hash 第3-4位>/<hash>/<hash>.<ext>`，伺服器從雜湊目錄中的實際檔案決定副檔名
+- 支援格式：圖片 jpg、jpeg、png、gif、webp；影片 mp4、avi、mov、wmv、flv、webm
 - 自動設定正確的 Content-Type 響應標頭
 - 支援瀏覽器快取（Cache-Control: public, max-age=31536000）
 - 使用流式傳輸，最佳化大檔案處理的記憶體佔用
 
 **響應**:
-- 成功: 回傳影片檔案二進位數據
-- 失敗: 回傳 JSON 格式的錯誤資訊
+- 成功: 回傳檔案二進位數據
+- 失敗: 回傳 JSON 格式的錯誤資訊（hash 格式錯誤回傳 400，檔案不存在回傳 404）
 
 **錯誤示例**:
 ```json
@@ -2315,11 +2380,13 @@ Authorization: Bearer <access_token>
 ```
 
 **安全特性**:
-- 檔名驗證（只允許字母、數字、下劃線、點、連字符）
-- 防範路徑遍歷攻擊（Path Traversal）
-- 檔案類型驗證，只允許特定格式的檔案
-- 檔案大小限制
-- 檔案存在性檢查，避免不存在的檔案請求
+- 路徑參數必須是 64 位小寫十六進位 SHA-256，格式不符直接回傳 400，不參與任何路徑拼接，杜絕路徑遍歷
+- 目標路徑完全由雜湊推導（`<uploadDir>/<hash 前2位>/<hash 第3-4位>/<hash>/`），介面不接受任何路徑片段或副檔名
+- 副檔名白名單驗證：僅辨識 jpg、jpeg、png、gif、webp、mp4、avi、mov、wmv、flv、webm；雜湊目錄中沒有白名單副檔名的檔案一律視為不存在（404）
+- 檔案存在性驗證：目標檔案不存在回傳 404
+- Content-Type 由實際副檔名決定，Content-Length 由 `sendFile` 設定；支援 Range 請求（影片拖動進度、斷點續傳）
+- 檔案大小上限不在本介面校驗：上傳介面依 `IMAGE_MAX_SIZE`（預設 10mb）/ `VIDEO_MAX_SIZE`（預設 100mb）限制，存取介面不做二次檢查
+- 回應標頭 `Cache-Control: public, max-age=31536000, immutable`（365 天，內容尋址 URL 的內容不會改變）
 
 ---
 
@@ -2385,31 +2452,9 @@ Authorization: Bearer <access_token>
 ```
 
 ### 2. 收藏/取消收藏
-**接口地址**: `POST /api/collections`
-**需要認證**: 是
-
-**請求參數**:
-| 參數 | 類型 | 必填 | 說明 |
-|------|------|------|------|
-| post_id | int | 是 | 筆記ID |
-
-**請求示例**:
-```json
-{
-  "post_id": 1
-}
-```
-
-**響應示例**:
-```json
-{
-  "code": 200,
-  "message": "收藏成功",
-  "data": {
-    "collected": true
-  }
-}
-```
+收藏與取消收藏由筆記接口提供，沒有獨立的 `/api/collections` 接口：
+- 收藏：`POST /api/posts/:id/collect`，詳見「筆記相關接口 - 6. 收藏筆記」
+- 取消收藏：`DELETE /api/posts/:id/collect`，詳見「筆記相關接口 - 9. 取消收藏筆記」
 
 ---
 
@@ -3090,10 +3135,12 @@ Authorization: Bearer <access_token>
 **接口地址**: `GET /api/admin/tags/:id`
 **需要認證**: 是
 
-### 9. 認證審核管理
+### 9. 認證審核管理（verification-audit）
+
+> 認證審核（`verification-audit`）與筆記審核（`posts-audit`）、評論審核（`comments-audit`）是相互獨立的審核資源。
 
 #### 9.1 獲取認證申請列表
-**接口地址**: `GET /api/admin/audit`
+**接口地址**: `GET /api/admin/verification-audit`
 **需要認證**: 是
 
 **請求參數**:
@@ -3149,7 +3196,7 @@ Authorization: Bearer <access_token>
 ```
 
 #### 9.2 獲取認證申請詳情
-**接口地址**: `GET /api/admin/audit/:id`
+**接口地址**: `GET /api/admin/verification-audit/:id`
 **需要認證**: 是
 
 **路徑參數**:
@@ -3189,7 +3236,7 @@ Authorization: Bearer <access_token>
 ```
 
 #### 9.3 審核認證申請（通過）
-**接口地址**: `PUT /api/admin/audit/:id/approve`
+**接口地址**: `PUT /api/admin/verification-audit/:id/approve`
 **需要認證**: 是
 
 **路徑參數**:
@@ -3216,7 +3263,7 @@ Authorization: Bearer <access_token>
 ```
 
 #### 9.4 審核認證申請（拒絕）
-**接口地址**: `PUT /api/admin/audit/:id/reject`
+**接口地址**: `PUT /api/admin/verification-audit/:id/reject`
 **需要認證**: 是
 
 **路徑參數**:

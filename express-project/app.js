@@ -31,18 +31,18 @@ const uploadRoutes = require('./routes/upload');
 const statsRoutes = require('./routes/stats');
 const adminRoutes = require('./routes/admin');
 const categoriesRoutes = require('./routes/categories');
-const filesRoutes = require('./routes/files');
+const mediaRoutes = require('./routes/media');
 const docsRoutes = require('./routes/docs');
 
 const app = express();
 
 // 关键修复：Nginx 反代下不设置 trust proxy 会导致 req.ip 恒为 Nginx 的 IP，
 // express-rate-limit 默认按 req.ip 计数时全站共用同一个桶（A 触发上限 → 全站 429 全崩）。
-// production 部署在 Nginx 后时需在 .env 设置 TRUST_PROXY=true。
+// 生产环境默认信任 1 跳反代（见 config.server.trustProxy），可用 TRUST_PROXY 覆盖。
 app.set('trust proxy', config.server.trustProxy);
 
-// 统一限流 key：必须用 req.ip（trust proxy 开启后为 XFF 最右的真实客户端 IP）。
-// 不要取 X-Forwarded-For 的第一个值——攻击者可以伪造该头绕过限流。
+// 统一限流 key：必须用 req.ip（按跳数信任代理时，req.ip 取自 XFF 中未被伪造的位置）。
+// 不要直接取 X-Forwarded-For 的第一个值——攻击者可以伪造该头绕过限流。
 const clientKey = (req) => req.ip;
 
 const createLimiter = (options) => rateLimit({
@@ -119,7 +119,7 @@ app.use('/api/upload', uploadRoutes);
 app.use('/api/stats', statsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/categories', categoriesRoutes);
-app.use('/api/files', filesRoutes);
+app.use('/api/media', mediaRoutes);
 app.use('/api/system', docsRoutes);
 
 // 错误处理中间件

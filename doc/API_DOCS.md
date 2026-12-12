@@ -5,7 +5,7 @@
 - **版本**: v1.3.3
 - **基础URL**: `http://localhost:3001`
 - **数据库**: xiaoshiliu (MySQL)
-- **更新时间**: 2026-10-08
+- **更新时间**: 2026-12-09
 
 ## 通用说明
 
@@ -56,12 +56,12 @@ Authorization: Bearer <access_token>
 | 401 | 访问令牌缺失 | 请求头未携带 `Authorization` |
 | 401 | 无效的访问令牌 | 令牌格式错误、签名校验失败或已过期 |
 | 401 | 用户不存在或已被禁用 | 令牌对应的用户已删除或被禁用 |
-| 401 | 会话已过期，请重新登录 | 会话记录已失效（退出登录、重新登录或超过有效期） |
+| 401 | 会话已过期，请重新登录 | 会话记录已失效（退出登录、重新登录、修改/重置密码或超过有效期） |
 | 403 | 账户已被禁用 | 登录时检测到 `is_active = 0` |
 
 **单会话机制**
 
-同一用户同时只保留一个有效会话：调用登录接口会把该用户此前所有会话置为失效，旧设备上的令牌随即返回 401。退出登录只失效当前设备对应的会话。
+同一用户同时只保留一个有效会话：调用登录接口会把该用户此前所有会话置为失效，旧设备上的令牌随即返回 401。退出登录只失效当前设备对应的会话。修改密码会吊销除当前设备外的全部会话；通过邮箱重置密码会吊销该账号的全部会话，旧 `access_token` 与 `refresh_token` 同时失效。
 
 **关于 `expires_in`**
 
@@ -678,7 +678,7 @@ Content-Type: application/json
 - 缺少参数返回 400「缺少必要参数」，新密码长度不在 6-20 位返回 400
 - 会再次校验邮箱验证码，不存在、已过期或错误均返回 400
 - 重置成功后密码以 SHA2-256 存储，该验证码立即失效
-- 重置不会使已有登录会话失效
+- 重置会先吊销该账号的全部登录会话（旧 `access_token` 与 `refresh_token` 立即失效），再更新密码
 
 **请求示例**:
 ```http
@@ -1030,10 +1030,11 @@ Content-Type: application/json
 |------|------|------|------|
 | page | int | 否 | 页码，默认1 |
 | limit | int | 否 | 每页数量，默认20 |
-| status | string | 否 | 状态筛选，`all`=已发布和待审核，不传则只查询已发布 |
 | keyword | string | 否 | 搜索关键词（标题或内容） |
 | category | string | 否 | 分类ID筛选 |
 | sort | string | 否 | 排序字段（created_at, view_count, like_count等），默认created_at |
+
+> 本接口不接受 `status` 参数，固定只返回已发布（0）的笔记。本人查看全部状态请使用 `GET /api/users/me/posts`。
 
 **响应示例**:
 ```json
@@ -1074,6 +1075,23 @@ Content-Type: application/json
   }
 }
 ```
+
+### 10-1. 获取本人发布的笔记（全部状态）
+**接口地址**: `GET /api/users/me/posts`
+**需要认证**: 是
+
+**说明**: 返回当前登录用户的笔记，包含已发布（0）、待审核（2）、未过审（3），用于笔记管理页。不接受 `status`、`user_id` 参数，用户由 Token 确定。
+
+**请求参数**:
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| page | int | 否 | 页码，默认1 |
+| limit | int | 否 | 每页数量，默认20 |
+| keyword | string | 否 | 搜索关键词（标题或内容） |
+| category | string | 否 | 分类ID筛选 |
+| sort | string | 否 | 排序字段，默认created_at |
+
+**响应示例**: 与「10. 获取用户发布的笔记」一致。
 
 ### 11. 获取用户点赞的笔记
 **接口地址**: `GET /api/users/:id/likes`
@@ -1555,8 +1573,9 @@ Content-Type: application/json
 | category | string | 否 | 分类ID筛选，支持"recommend"推荐频道 |
 | type | int | 否 | 笔记类型筛选，1=图文，2=视频 |
 | seed | string | 否 | 推荐/分类频道：翻页时带回上一页的 `seed`，不传则是新一批 |
-| status | int | 否 | 笔记状态筛选，0=已发布（审核通过），1=草稿，2=待审核，3=未过审（默认2） |
-| user_id | int | 否 | 用户ID筛选（查看草稿时会强制为当前用户） |
+| user_id | int | 否 | 用户ID筛选（仅返回该用户的已发布笔记） |
+
+> 本接口不接受 `status` 参数，固定只返回已发布（0）的笔记；草稿请使用 `GET /api/posts/drafts`。
 
 > `category=recommend`（按互动量×时间衰减）与普通分类频道（按时间倒序）都会按 seed 洗牌：刷新换序、翻页不重复，同页同作者最多 2 篇；笔记很少也不会空页。
 
@@ -1908,12 +1927,16 @@ Content-Type: application/json
 **接口地址**: `GET /api/posts/drafts`
 **需要认证**: 是
 
+**说明**: 固定只返回当前登录用户的草稿，不接受 `status`、`user_id` 参数。
+
 **请求参数**:
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | page | int | 否 | 页码，默认1 |
 | limit | int | 否 | 每页数量，默认20 |
 | keyword | string | 否 | 搜索关键词 |
+| category | string | 否 | 分类ID筛选 |
+| type | int | 否 | 笔记类型筛选，1=图文，2=视频 |
 
 **响应示例**:
 ```json
@@ -1921,7 +1944,7 @@ Content-Type: application/json
   "code": 200,
   "message": "success",
   "data": {
-    "drafts": [
+    "posts": [
       {
         "id": 1,
         "title": "草稿标题",
@@ -2091,13 +2114,13 @@ Content-Type: application/json
 **路径参数**:
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| id | int | 是 | 评论ID |
+| id | int | 是 | 根评论ID（必须是顶级评论，回复按 `root_id` 归并到它） |
 
 **请求参数**:
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | page | int | 否 | 页码，默认1 |
-| limit | int | 否 | 每页数量，默认10 |
+| limit | int | 否 | 每页数量，默认20 |
 
 **响应示例**:
 ```json
@@ -2114,9 +2137,11 @@ Content-Type: application/json
         "user_avatar": "https://img.example.com/avatar2.jpg",
         "verified": 0,
         "parent_id": 1,
+        "root_id": 1,
         "created_at": "2025-08-30T01:00:00.000Z",
         "images": ["https://img.example.com/reply1.jpg"],
-        "liked": false
+        "liked": false,
+        "reply_to_nickname": "用户1"
       }
     ],
     "pagination": {
@@ -2131,6 +2156,8 @@ Content-Type: application/json
 
 **说明**:
 - 列表字段名为 `comments`，与 `GET /api/posts/:id/comments` 保持一致
+- 返回该根评论下**所有层级**的回复，按 `root_id` 归并后扁平分页：`parent_id` 是直接回复对象，`root_id` 是所属顶级评论 ID
+- `reply_to_nickname` 为被回复者昵称（父评论缺失时为 `null`）
 - `images` 为回复图片 URL 数组（来自 `comment_images` 表），无图片时为空数组
 
 ### 4. 删除评论
@@ -2578,7 +2605,6 @@ Content-Type: application/json
     "originalname": "video.mp4",
     "size": 10240000,
     "url": "https://video.example.com/1640995200000_video.mp4",
-    "filePath": "/uploads/videos/1640995200000_video.mp4",
     "coverUrl": "https://img.example.com/1640995200000_video_thumbnail.jpg"
   }
 }
@@ -2586,59 +2612,32 @@ Content-Type: application/json
 
 **说明**:
 - `url`: 视频文件的访问URL，实际存储位置由 `VIDEO_UPLOAD_STRATEGY` 决定（`local` 存在服务器磁盘、`r2` 存到 Cloudflare R2、`aliyun` 存到阿里云 OSS）
-- `filePath`: 视频文件在服务器上的存储路径，仅 `local` 策略返回
 - `coverUrl`: 视频封面图片URL，由前端从视频中截帧生成并随 `thumbnail` 字段一起上传，未上传时为 null
 
 ---
 
-## 文件访问接口
+## 媒体访问接口
 
-### 1. 获取图片文件
-**接口地址**: `GET /api/files/images/:filename`
+### 1. 获取媒体文件
+**接口地址**: `GET /api/media/:hash`
 **需要认证**: 否
 
 **路径参数**:
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| filename | string | 是 | 图片文件名 |
+| hash | string | 是 | 文件内容的 SHA-256（64 位小写十六进制） |
 
 **说明**:
-- 通过 API 路由访问本地存储的图片文件
-- 支持格式: jpg, jpeg, png, gif, webp
-- 自动设置正确的 Content-Type 响应头
-- 支持浏览器缓存（Cache-Control: public, max-age=31536000）
-
-**响应**:
-- 成功: 返回图片文件二进制数据
-- 失败: 返回 JSON 格式的错误信息
-
-**错误示例**:
-```json
-{
-  "code": 404,
-  "message": "文件访问失败"
-}
-```
-
-### 2. 获取视频文件
-**接口地址**: `GET /api/files/videos/:filename`
-**需要认证**: 否
-
-**路径参数**:
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| filename | string | 是 | 视频文件名 |
-
-**说明**:
-- 通过 API 路由访问本地存储的视频文件
-- 支持格式: mp4, avi, mov, wmv, flv, webm
+- 图片与视频共用同一访问入口，URL 中不带扩展名
+- 文件按内容寻址存储：`<uploadDir>/<hash 前2位>/<hash 第3-4位>/<hash>/<hash>.<ext>`，服务端从哈希目录中的实际文件确定扩展名
+- 支持格式：图片 jpg、jpeg、png、gif、webp；视频 mp4、avi、mov、wmv、flv、webm
 - 自动设置正确的 Content-Type 响应头
 - 支持浏览器缓存（Cache-Control: public, max-age=31536000）
 - 使用流式传输，优化大文件处理的内存占用
 
 **响应**:
-- 成功: 返回视频文件二进制数据
-- 失败: 返回 JSON 格式的错误信息
+- 成功: 返回文件二进制数据
+- 失败: 返回 JSON 格式的错误信息（hash 格式错误返回 400，文件不存在返回 404）
 
 **错误示例**:
 ```json
@@ -2649,11 +2648,13 @@ Content-Type: application/json
 ```
 
 **安全特性**:
-- 文件名验证（只允许字母、数字、下划线、点、连字符）
-- 路径遍历攻击防护
-- 文件类型验证
-- 文件大小限制检查
-- 文件存在性验证
+- 路径参数必须是 64 位小写十六进制 SHA-256，格式不符直接返回 400，不参与任何路径拼接，杜绝路径遍历
+- 目标路径完全由哈希推导（`<uploadDir>/<hash 前2位>/<hash 第3-4位>/<hash>/`），接口不接受任何路径片段或扩展名
+- 扩展名白名单验证：仅识别 jpg、jpeg、png、gif、webp、mp4、avi、mov、wmv、flv、webm；哈希目录中不存在白名单扩展名的文件一律按不存在处理（404）
+- 文件存在性验证：目标文件不存在返回 404
+- Content-Type 由实际文件扩展名决定，Content-Length 由 `sendFile` 设置；支持 Range 请求（视频拖动进度、断点续传）
+- 文件大小上限不在本接口校验：上传接口按 `IMAGE_MAX_SIZE`（默认 10mb）/ `VIDEO_MAX_SIZE`（默认 100mb）限制，访问接口不做二次检查
+- 响应头 `Cache-Control: public, max-age=31536000, immutable`（365 天，内容寻址 URL 的内容不会变化）
 
 ---
 
@@ -2719,31 +2720,9 @@ Content-Type: application/json
 ```
 
 ### 2. 收藏/取消收藏
-**接口地址**: `POST /api/collections`
-**需要认证**: 是
-
-**请求参数**:
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| post_id | int | 是 | 笔记ID |
-
-**请求示例**:
-```json
-{
-  "post_id": 1
-}
-```
-
-**响应示例**:
-```json
-{
-  "code": 200,
-  "message": "收藏成功",
-  "data": {
-    "collected": true
-  }
-}
-```
+收藏与取消收藏由笔记接口提供，没有独立的 `/api/collections` 接口：
+- 收藏：`POST /api/posts/:id/collect`，详见「笔记相关接口 - 6. 收藏笔记」
+- 取消收藏：`DELETE /api/posts/:id/collect`，详见「笔记相关接口 - 9. 取消收藏笔记」
 
 ---
 
@@ -3439,10 +3418,12 @@ Content-Type: application/json
 **接口地址**: `GET /api/admin/tags/:id`
 **需要认证**: 是
 
-### 9. 认证审核管理
+### 9. 认证审核管理（verification-audit）
+
+> 认证审核（`verification-audit`）与笔记审核（`posts-audit`）、评论审核（`comments-audit`）是相互独立的审核资源。
 
 #### 9.1 获取认证申请列表
-**接口地址**: `GET /api/admin/audit`
+**接口地址**: `GET /api/admin/verification-audit`
 **需要认证**: 是
 
 **请求参数**:
@@ -3498,7 +3479,7 @@ Content-Type: application/json
 ```
 
 #### 9.2 获取认证申请详情
-**接口地址**: `GET /api/admin/audit/:id`
+**接口地址**: `GET /api/admin/verification-audit/:id`
 **需要认证**: 是
 
 **路径参数**:
@@ -3538,7 +3519,7 @@ Content-Type: application/json
 ```
 
 #### 9.3 审核认证申请（通过）
-**接口地址**: `PUT /api/admin/audit/:id/approve`
+**接口地址**: `PUT /api/admin/verification-audit/:id/approve`
 **需要认证**: 是
 
 **路径参数**:
@@ -3565,7 +3546,7 @@ Content-Type: application/json
 ```
 
 #### 9.4 审核认证申请（拒绝）
-**接口地址**: `PUT /api/admin/audit/:id/reject`
+**接口地址**: `PUT /api/admin/verification-audit/:id/reject`
 **需要认证**: 是
 
 **路径参数**:

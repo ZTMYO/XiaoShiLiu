@@ -174,12 +174,11 @@
 
 ### 1. Environment Configuration
 
-Both the frontend and backend have their own `.env`, copied from the `.env.example` in the corresponding directory. In the backend `express-project/.env`, confirm at least these four items:
+Both the frontend and backend have their own `.env`, copied from the `.env.example` in the corresponding directory. In the backend `express-project/.env`, confirm at least these three items:
 
 ```env
 DB_PASSWORD=123456                      # Database password
 JWT_SECRET=xiaoshiliu_secret_key_2025   # JWT secret; be sure to change it in production
-API_BASE_URL=http://localhost:3001      # Backend public access address
 CORS_ORIGIN=http://localhost:5173       # Frontend address allowed for CORS
 ```
 

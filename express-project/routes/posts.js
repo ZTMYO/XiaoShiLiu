@@ -17,127 +17,25 @@ const { markPostIndexDirty } = require('../services/indexJobs');
 const POST_STATUS_DRAFT = 1;
 const POST_STATUS_PENDING = 2;
 
-// 获取笔记列表
+// 获取笔记列表（公开流，固定只返回已发布笔记，不接受 status 参数；草稿走 /posts/drafts）
 router.get('/', optionalAuth, async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 20;
     const offset = (page - 1) * limit;
     const category = req.query.category;
-    const status = req.query.status !== undefined ? parseInt(req.query.status) : 0;
     const userId = req.query.user_id ? parseInt(req.query.user_id) : null;
     const type = req.query.type ? parseInt(req.query.type) : null;
     const currentUserId = req.user ? req.user.id : null;
-
-    if (status === 1) {
-      if (!currentUserId) {
-        return res.status(HTTP_STATUS.UNAUTHORIZED).json({ code: RESPONSE_CODES.UNAUTHORIZED, message: '查看草稿需要登录' });
-      }
-      const forcedUserId = currentUserId;
-
-      let query = `
-        SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, u.verified, c.name as category
-        FROM posts p
-        LEFT JOIN users u ON p.user_id = u.id
-        LEFT JOIN categories c ON p.category_id = c.id
-        WHERE p.status = ? AND p.user_id = ?
-      `;
-      let queryParams = [status.toString(), forcedUserId.toString()];
-
-      if (category) {
-        query += ` AND p.category_id = ?`;
-        queryParams.push(category);
-      }
-
-      if (type) {
-        query += ` AND p.type = ?`;
-        queryParams.push(type);
-      }
-
-      query += ` ORDER BY p.created_at DESC LIMIT ? OFFSET ?`;
-      queryParams.push(limit.toString(), offset.toString());
-
-
-      const [rows] = await pool.execute(query, queryParams);
-
-      if (rows.length > 0) {
-        const postIds = rows.map(p => p.id);
-        
-        // 批量获取视频信息
-        const [videos] = await pool.query('SELECT post_id, video_url, cover_url FROM post_videos WHERE post_id IN (?)', [postIds]);
-        const videoMap = {};
-        videos.forEach(v => { videoMap[v.post_id] = v; });
-
-        // 批量获取图片信息
-        const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?) ORDER BY post_id, id', [postIds]);
-        const imageMap = {};
-        images.forEach(img => {
-          if (!imageMap[img.post_id]) imageMap[img.post_id] = [];
-          imageMap[img.post_id].push(img.image_url);
-        });
-
-        // 批量获取标签信息
-        const [tags] = await pool.query(
-          'SELECT pt.post_id, t.id, t.name FROM tags t JOIN post_tags pt ON t.id = pt.tag_id WHERE pt.post_id IN (?)',
-          [postIds]
-        );
-        const tagMap = {};
-        tags.forEach(t => {
-          if (!tagMap[t.post_id]) tagMap[t.post_id] = [];
-          tagMap[t.post_id].push({ id: t.id, name: t.name });
-        });
-
-        // 组装数据
-        for (let post of rows) {
-          if (post.type === 2) {
-            const video = videoMap[post.id];
-            post.images = video && video.cover_url ? [video.cover_url] : [];
-            post.video_url = video ? video.video_url : null;
-            post.image = video && video.cover_url ? video.cover_url : null;
-          } else {
-            const postImages = imageMap[post.id] || [];
-            post.images = postImages;
-            post.image = postImages.length > 0 ? postImages[0] : null;
-          }
-          post.tags = tagMap[post.id] || [];
-          post.liked = false;
-          post.collected = false;
-        }
-      }
-
-      // 获取草稿总数
-      const [countResult] = await pool.execute(
-        'SELECT COUNT(*) as total FROM posts p WHERE p.status = ? AND p.user_id = ?' +
-        (category ? ' AND p.category_id = ?' : '') +
-        (type ? ' AND p.type = ?' : ''),
-        [status.toString(), forcedUserId.toString(), ...(category ? [category] : []), ...(type ? [type] : [])]
-      );
-      const total = countResult[0].total;
-      const pages = Math.ceil(total / limit);
-
-      return res.json({
-        code: RESPONSE_CODES.SUCCESS,
-        message: 'success',
-        data: {
-          posts: rows,
-          pagination: {
-            page,
-            limit,
-            total,
-            pages
-          }
-        }
-      });
-    }
 
     let query = `
       SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, u.verified, c.name as category
       FROM posts p
       LEFT JOIN users u ON p.user_id = u.id
       LEFT JOIN categories c ON p.category_id = c.id
-      WHERE p.status = ?
+      WHERE p.status = 0
     `;
-    let queryParams = [status.toString()];
+    let queryParams = [];
 
     // 推荐流 / 分类频道：排序在 utils/recommendFeed.js 里做（打分/洗牌/同作者打散），这里只取候选与这一页。
     // 两者都用同一套 seed 机制：刷新不带 seed = 重新洗牌（换一批），翻页带回 seed = 序列不变（不重复）
@@ -166,10 +64,10 @@ router.get('/', optionalAuth, async (req, res) => {
       const [poolRows] = await pool.query(
         `SELECT p.id, p.user_id, p.category_id, p.view_count, p.like_count, p.collect_count, p.comment_count, p.created_at
            FROM posts p
-          WHERE p.status = ?${typeSql}
+          WHERE p.status = 0${typeSql}
           ORDER BY ${scoreExpr} DESC
           LIMIT ?`,
-        [status.toString(), ...typeParams, CANDIDATE_SIZE]
+        [...typeParams, CANDIDATE_SIZE]
       );
 
       const { ids, total } = buildRecommendOrder({ posts: poolRows, seed, limit, offset });
@@ -197,10 +95,10 @@ router.get('/', optionalAuth, async (req, res) => {
       const [poolRows] = await pool.query(
         `SELECT p.id, p.user_id
            FROM posts p
-          WHERE p.status = ? AND p.category_id = ?${typeSql}
+          WHERE p.status = 0 AND p.category_id = ?${typeSql}
           ORDER BY p.created_at DESC
           LIMIT ?`,
-        [status.toString(), category, ...(type ? [type] : []), CATEGORY_POOL_LIMIT]
+        [category, ...(type ? [type] : []), CATEGORY_POOL_LIMIT]
       );
 
       const { ids, total } = buildCategoryOrder({ posts: poolRows, seed: shuffledSeed, limit, offset });
@@ -244,7 +142,7 @@ router.get('/', optionalAuth, async (req, res) => {
       }
 
       query += ` ORDER BY p.created_at DESC LIMIT ? OFFSET ?`;
-      queryParams = [status.toString(), ...additionalParams, limit.toString(), offset.toString()];
+      queryParams = [...additionalParams, limit.toString(), offset.toString()];
 
       const [normalRows] = await pool.execute(query, queryParams);
       rows = normalRows;
@@ -324,12 +222,12 @@ router.get('/', optionalAuth, async (req, res) => {
       // 前端 hasMore 才不会在池子翻完之后还去多请求一页
       total = feedTotal;
     } else {
-      let countQuery = 'SELECT COUNT(*) as total FROM posts WHERE status = ?';
-      let countParams = [status.toString()];
+      let countQuery = 'SELECT COUNT(*) as total FROM posts WHERE status = 0';
+      let countParams = [];
       let countWhereConditions = [];
 
       if (category) {
-        countQuery = 'SELECT COUNT(*) as total FROM posts p LEFT JOIN categories c ON p.category_id = c.id WHERE p.status = ?';
+        countQuery = 'SELECT COUNT(*) as total FROM posts p LEFT JOIN categories c ON p.category_id = c.id WHERE p.status = 0';
         countWhereConditions.push('p.category_id = ?');
         countParams.push(category);
       }
@@ -370,6 +268,124 @@ router.get('/', optionalAuth, async (req, res) => {
     });
   } catch (error) {
     console.error('获取笔记列表失败:', error);
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ code: RESPONSE_CODES.ERROR, message: ERROR_MESSAGES.INTERNAL_SERVER_ERROR });
+  }
+});
+
+// 获取草稿列表（固定只返回当前登录用户的草稿，不接受 status/user_id 参数）
+router.get('/drafts', authenticateToken, async (req, res) => {
+  try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 20;
+    const offset = (page - 1) * limit;
+    const category = req.query.category;
+    const keyword = req.query.keyword;
+    const type = req.query.type ? parseInt(req.query.type) : null;
+    const forcedUserId = req.user.id;
+
+    let query = `
+      SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, u.verified, c.name as category
+      FROM posts p
+      LEFT JOIN users u ON p.user_id = u.id
+      LEFT JOIN categories c ON p.category_id = c.id
+      WHERE p.status = ? AND p.user_id = ?
+    `;
+    let queryParams = [POST_STATUS_DRAFT.toString(), forcedUserId.toString()];
+
+    if (category) {
+      query += ` AND p.category_id = ?`;
+      queryParams.push(category);
+    }
+
+    if (keyword) {
+      query += ` AND (p.title LIKE ? OR p.content LIKE ?)`;
+      queryParams.push(`%${keyword}%`, `%${keyword}%`);
+    }
+
+    if (type) {
+      query += ` AND p.type = ?`;
+      queryParams.push(type);
+    }
+
+    query += ` ORDER BY p.created_at DESC LIMIT ? OFFSET ?`;
+    queryParams.push(limit.toString(), offset.toString());
+
+    const [rows] = await pool.execute(query, queryParams);
+
+    if (rows.length > 0) {
+      const postIds = rows.map(p => p.id);
+
+      // 批量获取视频信息
+      const [videos] = await pool.query('SELECT post_id, video_url, cover_url FROM post_videos WHERE post_id IN (?)', [postIds]);
+      const videoMap = {};
+      videos.forEach(v => { videoMap[v.post_id] = v; });
+
+      // 批量获取图片信息
+      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?) ORDER BY post_id, id', [postIds]);
+      const imageMap = {};
+      images.forEach(img => {
+        if (!imageMap[img.post_id]) imageMap[img.post_id] = [];
+        imageMap[img.post_id].push(img.image_url);
+      });
+
+      // 批量获取标签信息
+      const [tags] = await pool.query(
+        'SELECT pt.post_id, t.id, t.name FROM tags t JOIN post_tags pt ON t.id = pt.tag_id WHERE pt.post_id IN (?)',
+        [postIds]
+      );
+      const tagMap = {};
+      tags.forEach(t => {
+        if (!tagMap[t.post_id]) tagMap[t.post_id] = [];
+        tagMap[t.post_id].push({ id: t.id, name: t.name });
+      });
+
+      // 组装数据
+      for (let post of rows) {
+        if (post.type === 2) {
+          const video = videoMap[post.id];
+          post.images = video && video.cover_url ? [video.cover_url] : [];
+          post.video_url = video ? video.video_url : null;
+          post.image = video && video.cover_url ? video.cover_url : null;
+        } else {
+          const postImages = imageMap[post.id] || [];
+          post.images = postImages;
+          post.image = postImages.length > 0 ? postImages[0] : null;
+        }
+        post.tags = tagMap[post.id] || [];
+        post.liked = false;
+        post.collected = false;
+      }
+    }
+
+    // 获取草稿总数
+    const [countResult] = await pool.execute(
+      'SELECT COUNT(*) as total FROM posts p WHERE p.status = ? AND p.user_id = ?' +
+      (category ? ' AND p.category_id = ?' : '') +
+      (keyword ? ' AND (p.title LIKE ? OR p.content LIKE ?)' : '') +
+      (type ? ' AND p.type = ?' : ''),
+      [POST_STATUS_DRAFT.toString(), forcedUserId.toString(),
+        ...(category ? [category] : []),
+        ...(keyword ? [`%${keyword}%`, `%${keyword}%`] : []),
+        ...(type ? [type] : [])]
+    );
+    const total = countResult[0].total;
+    const pages = Math.ceil(total / limit);
+
+    res.json({
+      code: RESPONSE_CODES.SUCCESS,
+      message: 'success',
+      data: {
+        posts: rows,
+        pagination: {
+          page,
+          limit,
+          total,
+          pages
+        }
+      }
+    });
+  } catch (error) {
+    console.error('获取草稿列表失败:', error);
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ code: RESPONSE_CODES.ERROR, message: ERROR_MESSAGES.INTERNAL_SERVER_ERROR });
   }
 });
@@ -816,10 +832,11 @@ router.post('/drafts', authenticateToken, async (req, res) => {
       const descOf = imageDescriptions || {}
 
       // 插入所有有效的图片URL
-      for (const imageUrl of validUrls) {
+      // post_images 上是 UNIQUE(post_id, idx)，idx 不写会默认 0，第二张图必然唯一键冲突
+      for (const [index, imageUrl] of validUrls.entries()) {
         await pool.execute(
-          'INSERT INTO post_images (post_id, image_url, description) VALUES (?, ?, ?)',
-          [postId.toString(), imageUrl, descOf[imageUrl] || null]
+          'INSERT INTO post_images (post_id, image_url, idx, description) VALUES (?, ?, ?, ?)',
+          [postId.toString(), imageUrl, index, descOf[imageUrl] || null]
         );
       }
     }
@@ -920,9 +937,13 @@ router.get('/:id/comments', optionalAuth, async (req, res) => {
 
     console.log(`获取笔记评论列表 - 笔记ID: ${postId}, 页码: ${page}, 每页: ${limit}, 排序: ${sort}, 当前用户ID: ${currentUserId}`);
 
-    // 验证笔记是否存在
-    const [postRows] = await pool.execute('SELECT id FROM posts WHERE id = ?', [postId.toString()]);
+    // 验证笔记是否存在，且非公开笔记的评论仅作者本人可读取
+    const [postRows] = await pool.execute('SELECT id, status, user_id FROM posts WHERE id = ?', [postId.toString()]);
     if (postRows.length === 0) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '笔记不存在' });
+    }
+    // 非公开笔记统一返回不存在，避免泄露其存在性
+    if (postRows[0].status !== 0 && postRows[0].user_id !== currentUserId) {
       return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '笔记不存在' });
     }
 
@@ -953,14 +974,14 @@ router.get('/:id/comments', optionalAuth, async (req, res) => {
         likedCommentIds = new Set(likes.map(l => l.target_id.toString()));
       }
 
-      // 批量获取子评论数量（与列表可见性规则保持一致）
+      // 批量获取回复数量（按 root_id 统计所有层级的回复，与可见性规则保持一致）
       const [replyCounts] = await pool.query(
-        'SELECT parent_id, COUNT(*) as count FROM comments WHERE parent_id IN (?) AND (status = 1 OR (user_id = ? AND status IN (0, 2))) GROUP BY parent_id',
+        'SELECT root_id, COUNT(*) as count FROM comments WHERE root_id IN (?) AND (status = 1 OR (user_id = ? AND status IN (0, 2))) GROUP BY root_id',
         [commentIds, currentUserId]
       );
       const replyCountMap = {};
       replyCounts.forEach(r => {
-        replyCountMap[r.parent_id] = r.count;
+        replyCountMap[r.root_id] = r.count;
       });
 
       // 批量获取评论图片，按 comment_id 组装
@@ -1077,7 +1098,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
   const status = POST_STATUS_PENDING;
   try {
     const postId = req.params.id;
-    const { title, content, category_id, images, video, tags } = req.body;
+    const { title, content, category_id, images, video, video_url, cover_url, tags } = req.body;
     const userId = req.user.id;
 
     // 验证必填字段：草稿以外的更新要求标题、内容和分类不能为空
@@ -1089,7 +1110,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
 
     // 检查笔记是否存在且属于当前用户
     const [postRows] = await pool.execute(
-      'SELECT user_id, type FROM posts WHERE id = ?',
+      'SELECT user_id, type, status FROM posts WHERE id = ?',
       [postId.toString()]
     );
 
@@ -1101,6 +1122,8 @@ router.put('/:id', authenticateToken, async (req, res) => {
       return res.status(HTTP_STATUS.FORBIDDEN).json({ code: RESPONSE_CODES.FORBIDDEN, message: '无权限修改此笔记' });
     }
 
+    // 更新前的状态：已发布内容编辑后转入待审核，旧索引需要失效
+    const originalStatus = postRows[0].status;
     const postType = postRows[0].type;
 
     // 更新笔记基本信息；状态由接口决定，编辑后的发布内容重新进入待审核
@@ -1287,6 +1310,11 @@ router.put('/:id', authenticateToken, async (req, res) => {
 
     console.log(`更新笔记成功 - 用户ID: ${userId}, 笔记ID: ${postId}`);
 
+    // 已发布的笔记编辑后转入待审核，旧索引需要失效
+    if (status === 0 || originalStatus === 0) {
+      await markPostIndexDirty(postId)
+    }
+
     res.json({
       code: RESPONSE_CODES.SUCCESS,
       message: '更新成功',
@@ -1303,7 +1331,7 @@ router.put('/drafts/:id', authenticateToken, async (req, res) => {
   const status = POST_STATUS_DRAFT;
   try {
     const postId = req.params.id;
-    const { title, content, category_id, images, video, tags } = req.body;
+    const { title, content, category_id, images, video, video_url, cover_url, tags } = req.body;
     const userId = req.user.id;
 
     // 验证必填字段：草稿以外的更新要求标题、内容和分类不能为空
@@ -1315,7 +1343,7 @@ router.put('/drafts/:id', authenticateToken, async (req, res) => {
 
     // 检查笔记是否存在且属于当前用户
     const [postRows] = await pool.execute(
-      'SELECT user_id, type FROM posts WHERE id = ?',
+      'SELECT user_id, type, status FROM posts WHERE id = ?',
       [postId.toString()]
     );
 
@@ -1327,6 +1355,8 @@ router.put('/drafts/:id', authenticateToken, async (req, res) => {
       return res.status(HTTP_STATUS.FORBIDDEN).json({ code: RESPONSE_CODES.FORBIDDEN, message: '无权限修改此笔记' });
     }
 
+    // 更新前的状态：发布态撤回为草稿时，旧索引需要失效
+    const originalStatus = postRows[0].status;
     const postType = postRows[0].type;
 
     // 更新笔记基本信息；状态由接口决定，编辑后的发布内容重新进入待审核
@@ -1421,10 +1451,11 @@ router.put('/drafts/:id', authenticateToken, async (req, res) => {
         const descOf = req.body.imageDescriptions || {}
 
         // 插入所有有效的图片URL
-        for (const imageUrl of validUrls) {
+        // post_images 上是 UNIQUE(post_id, idx)，idx 不写会默认 0，第二张图必然唯一键冲突
+        for (const [index, imageUrl] of validUrls.entries()) {
           await pool.execute(
-            'INSERT INTO post_images (post_id, image_url, description) VALUES (?, ?, ?)',
-            [postId, imageUrl, descOf[imageUrl] || oldDesc.get(imageUrl) || null]
+            'INSERT INTO post_images (post_id, image_url, idx, description) VALUES (?, ?, ?, ?)',
+            [postId, imageUrl, index, descOf[imageUrl] || oldDesc.get(imageUrl) || null]
           );
         }
       }
@@ -1487,7 +1518,7 @@ router.put('/drafts/:id', authenticateToken, async (req, res) => {
     console.log(`更新笔记成功 - 用户ID: ${userId}, 笔记ID: ${postId}`);
 
     // 发布态内容变化才需要重建索引；从发布态撤回/待审也要让旧索引失效
-    if (status === 0 || (originalPostRows[0] && originalPostRows[0].status === 0)) {
+    if (status === 0 || originalStatus === 0) {
       await markPostIndexDirty(postId)
     }
 

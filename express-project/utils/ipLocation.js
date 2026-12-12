@@ -62,21 +62,13 @@ async function getIPLocation(ip) {
  * @returns {string} IP地址
  */
 function getRealIP(req) {
-  let ip = req.headers['x-forwarded-for'] ||
-    req.headers['x-real-ip'] ||
-    req.connection.remoteAddress ||
-    req.socket.remoteAddress ||
-    (req.connection.socket ? req.connection.socket.remoteAddress : null) ||
-    req.ip;
+  // 只信任 req.ip：Express 会按 app.set('trust proxy', ...) 的跳数从
+  // X-Forwarded-For 右侧解析，首个值由客户端控制，不能直接拿来用
+  let ip = (req && (req.ip || (req.socket && req.socket.remoteAddress))) || '';
 
   // 处理IPv4映射的IPv6地址格式，去掉::ffff:前缀
-  if (ip && typeof ip === 'string' && ip.startsWith('::ffff:')) {
-    ip = ip.substring(7); // 去掉'::ffff:'前缀
-  }
-
-  // 如果是x-forwarded-for头，可能包含多个IP，取第一个
-  if (ip && typeof ip === 'string' && ip.includes(',')) {
-    ip = ip.split(',')[0].trim();
+  if (typeof ip === 'string' && ip.startsWith('::ffff:')) {
+    ip = ip.slice(7); // 去掉'::ffff:'前缀
   }
 
   return ip;
