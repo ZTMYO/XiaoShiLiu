@@ -35,11 +35,7 @@ DB_PASSWORD=123456
 # ② JWT secret
 JWT_SECRET=xiaoshiliu_secret_key_2025_docker
 
-# ③ Public image access address (update it at the same time when switching to a domain/server IP, otherwise images will break)
-LOCAL_BASE_URL=http://localhost:3001
-API_BASE_URL=http://localhost:3001
-
-# ④ Enable and fill in SMTP when email verification is required (disabled by default)
+# ③ Enable and fill in SMTP when email verification is required (disabled by default)
 EMAIL_ENABLED=false
 ```
 
@@ -101,12 +97,11 @@ cp .env.example .env
 npm install
 ```
 
-Edit `.env`; the following four items must be confirmed:
+Edit `.env`; the following three items must be confirmed:
 
 ```env
 DB_PASSWORD=123456                      # Database password
 JWT_SECRET=xiaoshiliu_secret_key_2025   # JWT secret, be sure to change it in production
-API_BASE_URL=http://localhost:3001      # Backend public access address
 CORS_ORIGIN=http://localhost:5173       # Frontend address allowed for CORS
 ```
 
@@ -158,14 +153,16 @@ The image upload strategy is selected by `IMAGE_UPLOAD_STRATEGY`, and there are 
 
 | Strategy | Value | Description | Variables to Configure |
 |---|---|---|---|
-| Local storage | `local` | Stored on the server disk | `IMAGE_LOCAL_UPLOAD_DIR`, `VIDEO_LOCAL_UPLOAD_DIR` |
+| Local storage | `local` | Stored on the server disk at `<LOCAL_UPLOAD_DIR>/<first 2 chars of sha256>/<next 2 chars>/<sha256>/<sha256>.<ext>`, two-level hash sharding to keep any single directory small | `LOCAL_UPLOAD_DIR` |
 | Third-party image hosting | `imagehost` | Uploaded to third-party image hosting (default) | `IMAGEHOST_API_URL`, `IMAGEHOST_TIMEOUT` |
 | Cloudflare R2 | `r2` | Stored in an R2 bucket | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_BUCKET_NAME`, `R2_ACCOUNT_ID`, `R2_REGION` |
-| Alibaba Cloud OSS | `aliyun` | Stored in an OSS bucket | `OSS_REGION`, `OSS_BUCKET_NAME`, `OSS_ACCESS_KEY_ID`, `OSS_ACCESS_KEY_SECRET`, `OSS_IMAGE_PREFIX` |
+| Alibaba Cloud OSS | `aliyun` | Stored in an OSS bucket | `OSS_REGION`, `OSS_BUCKET_NAME`, `OSS_ACCESS_KEY_ID`, `OSS_ACCESS_KEY_SECRET` |
 
-The video upload strategy is selected by `VIDEO_UPLOAD_STRATEGY`, which supports `local`, `r2` and `aliyun` (`aliyun` reuses the image OSS variables, and `OSS_VIDEO_PREFIX` sets the video directory prefix, defaulting to `videos/`). The file size limits are controlled by `IMAGE_MAX_SIZE` (default 10mb) and `VIDEO_MAX_SIZE` (default 100mb).
+The video upload strategy is selected by `VIDEO_UPLOAD_STRATEGY`, which supports `local`, `r2` and `aliyun` (`aliyun` reuses the image OSS variables). Cloud and local use the same content-addressed layout: `<first 2 chars of sha256>/<next 2 chars>/<sha256>/<sha256>.<ext>`. The file size limits are controlled by `IMAGE_MAX_SIZE` (default 10mb) and `VIDEO_MAX_SIZE` (default 100mb).
 
-> When using the `local` strategy, images are returned as relative `/api/files/images/*` paths and served from the frontend's own origin, so no external address is required.
+> When using the `local` strategy, both images and videos are returned as relative `/api/media/*` paths and served from the frontend's own origin, so no external address is required.
+
+> ⚠️ Upgrade note: files stored by older versions under `uploads/images/` and `uploads/videos/` are no longer served. Migrate them into the new layout or re-upload after upgrading; the old directories are not cleaned automatically.
 
 ### Cloudflare R2 Configuration
 
@@ -182,7 +179,7 @@ The video upload strategy is selected by `VIDEO_UPLOAD_STRATEGY`, which supports
 2. Create a bucket (`oss-cn-hongkong` is recommended; set the read/write permission as needed)
 3. Create a RAM sub-account and generate an AccessKey, granting it read/write permission for that bucket only
 4. Fill `OSS_REGION`, `OSS_BUCKET_NAME`, `OSS_ACCESS_KEY_ID`, `OSS_ACCESS_KEY_SECRET` into `.env`
-5. After binding a custom domain or CDN, you can optionally set `OSS_PUBLIC_URL`; `OSS_IMAGE_PREFIX` is used to isolate images by environment or purpose, and defaults to `images/`
+5. After binding a custom domain or CDN, you can optionally set `OSS_PUBLIC_URL`. Object keys follow the same layout as local storage (`<h1>/<h2>/<sha256>/<sha256>.<ext>`); images and videos no longer use separate directories, so use a dedicated bucket if you need environment isolation
 
 ### Email Configuration
 
@@ -247,18 +244,10 @@ For same-origin deployment, browser requests use the relative path `/api`, so **
 CORS_ORIGIN=https://yourdomain.com
 ```
 
-When using local image storage, be sure to change the public access address to the real domain:
-
-```env
-LOCAL_BASE_URL=https://yourdomain.com
-API_BASE_URL=https://yourdomain.com
-```
-
 **Traditional Deployment**: You need to modify the two `.env` files separately (after changing the frontend, you must re-run `npm run build`):
 
 ```env
 # express-project/.env
-API_BASE_URL=https://yourdomain.com
 CORS_ORIGIN=https://yourdomain.com
 
 # vue3-project/.env

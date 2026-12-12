@@ -86,7 +86,7 @@ express-project/
 | `upload.js` | `/api/upload` | 圖片與影片上傳 |
 | `stats.js` | `/api/stats` | 平台資料統計 |
 | `categories.js` | `/api/categories` | 分類查詢 |
-| `files.js` | `/api/files` | 檔案存取 |
+| `media.js` | `/api/media` | 媒體存取（圖片/影片） |
 | `admin.js` | `/api/admin` | 後台管理（使用者、內容、會話、管理員等） |
 | `docs.js` | `/api/system` | 站點文檔的 Markdown 原文 |
 

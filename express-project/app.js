@@ -31,7 +31,7 @@ const uploadRoutes = require('./routes/upload');
 const statsRoutes = require('./routes/stats');
 const adminRoutes = require('./routes/admin');
 const categoriesRoutes = require('./routes/categories');
-const filesRoutes = require('./routes/files');
+const mediaRoutes = require('./routes/media');
 const docsRoutes = require('./routes/docs');
 
 const app = express();
@@ -119,7 +119,7 @@ app.use('/api/upload', uploadRoutes);
 app.use('/api/stats', statsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/categories', categoriesRoutes);
-app.use('/api/files', filesRoutes);
+app.use('/api/media', mediaRoutes);
 app.use('/api/system', docsRoutes);
 
 // 错误处理中间件

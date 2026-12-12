@@ -86,7 +86,7 @@ express-project/
 | `upload.js` | `/api/upload` | Image and video upload |
 | `stats.js` | `/api/stats` | Platform statistics |
 | `categories.js` | `/api/categories` | Category query |
-| `files.js` | `/api/files` | File access |
+| `media.js` | `/api/media` | Media access (images/videos) |
 | `admin.js` | `/api/admin` | Admin back office (users, content, sessions, admins) |
 | `docs.js` | `/api/system` | Markdown source of the site documentation |
 

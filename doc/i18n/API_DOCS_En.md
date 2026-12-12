@@ -2347,54 +2347,28 @@ The notification system supports the following types:
 
 ---
 
-## File Access Interface
+## Media Access Interface
 
-### 1. Get Image File
-**API Endpoint**: `GET /api/files/images/:filename`
+### 1. Get Media File
+**API Endpoint**: `GET /api/media/:hash`
 **Authentication Required**: No
 
 **Path Parameters**:
 | Parameter | Type | Required | Description |
 |------|------|------|------|
-| filename  | string | Yes     | Image filename |
+| hash      | string | Yes     | SHA-256 of the file content (64 lowercase hex characters) |
 
 **Description**:
-- Access locally stored image files through API routes
-- Supported formats: jpg, jpeg, png, gif, webp
-- Automatically sets the correct Content-Type response header
-- Supports browser caching (Cache-Control: public, max-age=31536000)
-
-**Response**:
-- Success: Returns image file binary data
-- Failure: Returns JSON format error information
-
-**Error Example**:
-```json
-{
-  "code": 404,
-  "message": "File access failed"
-}
-```
-
-### 2. Get Video File
-**API Endpoint**: `GET /api/files/videos/:filename`
-**Authentication Required**: No
-
-**Path Parameters**:
-| Parameter | Type | Required | Description |
-|------|------|------|------|
-| filename  | string | Yes     | Video filename |
-
-**Description**:
-- Access locally stored video files through API routes
-- Supported formats: mp4, avi, mov, wmv, flv, webm
+- Images and videos share one access endpoint; the URL carries no extension
+- Files are stored content-addressed as `<uploadDir>/<first 2 chars of hash>/<next 2 chars>/<hash>/<hash>.<ext>`; the server derives the extension from the actual file in the hash directory
+- Supported formats: jpg, jpeg, png, gif, webp (images); mp4, avi, mov, wmv, flv, webm (videos)
 - Automatically sets the correct Content-Type response header
 - Supports browser caching (Cache-Control: public, max-age=31536000)
 - Uses streaming transfer to optimize memory usage when handling large files
 
 **Response**:
-- Success: Returns video file binary data
-- Failure: Returns JSON format error information
+- Success: Returns file binary data
+- Failure: Returns JSON format error information (400 for a malformed hash, 404 when the file does not exist)
 
 **Error Example**:
 ```json
@@ -2405,11 +2379,13 @@ The notification system supports the following types:
 ```
 
 **Security Features**:
-- Filename validation (only letters, numbers, underscores, dots, and hyphens allowed)
-- Path traversal attack prevention
-- File type validation
-- File size limit check
-- File existence validation
+- The path parameter must be a 64-character lowercase hex SHA-256; any other value returns 400 before a path is built, which rules out path traversal
+- The target path is derived entirely from the hash (`<uploadDir>/<first 2 chars>/<next 2 chars>/<hash>/`); the endpoint accepts no path segments or file extensions
+- Extension whitelist: only jpg, jpeg, png, gif, webp, mp4, avi, mov, wmv, flv and webm are recognized; a file in the hash directory without a whitelisted extension is treated as missing (404)
+- File existence validation: a missing file returns 404
+- Content-Type comes from the actual file extension and Content-Length is set by `sendFile`; Range requests are supported (video seeking, resumable downloads)
+- Size limits are not enforced here: the upload endpoint applies `IMAGE_MAX_SIZE` (default 10mb) and `VIDEO_MAX_SIZE` (default 100mb); this endpoint does not re-check file size
+- `Cache-Control: public, max-age=31536000, immutable` (365 days; content-addressed URLs never change)
 
 ---
 

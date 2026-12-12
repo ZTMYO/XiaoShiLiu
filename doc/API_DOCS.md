@@ -2616,54 +2616,28 @@ Content-Type: application/json
 
 ---
 
-## 文件访问接口
+## 媒体访问接口
 
-### 1. 获取图片文件
-**接口地址**: `GET /api/files/images/:filename`
+### 1. 获取媒体文件
+**接口地址**: `GET /api/media/:hash`
 **需要认证**: 否
 
 **路径参数**:
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| filename | string | 是 | 图片文件名 |
+| hash | string | 是 | 文件内容的 SHA-256（64 位小写十六进制） |
 
 **说明**:
-- 通过 API 路由访问本地存储的图片文件
-- 支持格式: jpg, jpeg, png, gif, webp
-- 自动设置正确的 Content-Type 响应头
-- 支持浏览器缓存（Cache-Control: public, max-age=31536000）
-
-**响应**:
-- 成功: 返回图片文件二进制数据
-- 失败: 返回 JSON 格式的错误信息
-
-**错误示例**:
-```json
-{
-  "code": 404,
-  "message": "文件访问失败"
-}
-```
-
-### 2. 获取视频文件
-**接口地址**: `GET /api/files/videos/:filename`
-**需要认证**: 否
-
-**路径参数**:
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| filename | string | 是 | 视频文件名 |
-
-**说明**:
-- 通过 API 路由访问本地存储的视频文件
-- 支持格式: mp4, avi, mov, wmv, flv, webm
+- 图片与视频共用同一访问入口，URL 中不带扩展名
+- 文件按内容寻址存储：`<uploadDir>/<hash 前2位>/<hash 第3-4位>/<hash>/<hash>.<ext>`，服务端从哈希目录中的实际文件确定扩展名
+- 支持格式：图片 jpg、jpeg、png、gif、webp；视频 mp4、avi、mov、wmv、flv、webm
 - 自动设置正确的 Content-Type 响应头
 - 支持浏览器缓存（Cache-Control: public, max-age=31536000）
 - 使用流式传输，优化大文件处理的内存占用
 
 **响应**:
-- 成功: 返回视频文件二进制数据
-- 失败: 返回 JSON 格式的错误信息
+- 成功: 返回文件二进制数据
+- 失败: 返回 JSON 格式的错误信息（hash 格式错误返回 400，文件不存在返回 404）
 
 **错误示例**:
 ```json
@@ -2674,11 +2648,13 @@ Content-Type: application/json
 ```
 
 **安全特性**:
-- 文件名验证（只允许字母、数字、下划线、点、连字符）
-- 路径遍历攻击防护
-- 文件类型验证
-- 文件大小限制检查
-- 文件存在性验证
+- 路径参数必须是 64 位小写十六进制 SHA-256，格式不符直接返回 400，不参与任何路径拼接，杜绝路径遍历
+- 目标路径完全由哈希推导（`<uploadDir>/<hash 前2位>/<hash 第3-4位>/<hash>/`），接口不接受任何路径片段或扩展名
+- 扩展名白名单验证：仅识别 jpg、jpeg、png、gif、webp、mp4、avi、mov、wmv、flv、webm；哈希目录中不存在白名单扩展名的文件一律按不存在处理（404）
+- 文件存在性验证：目标文件不存在返回 404
+- Content-Type 由实际文件扩展名决定，Content-Length 由 `sendFile` 设置；支持 Range 请求（视频拖动进度、断点续传）
+- 文件大小上限不在本接口校验：上传接口按 `IMAGE_MAX_SIZE`（默认 10mb）/ `VIDEO_MAX_SIZE`（默认 100mb）限制，访问接口不做二次检查
+- 响应头 `Cache-Control: public, max-age=31536000, immutable`（365 天，内容寻址 URL 的内容不会变化）
 
 ---
 

@@ -1,206 +1,66 @@
-const fs = require('fs');
-const path = require('path');
-const config = require('../config/config');
+const fs = require('fs').promises;
+const { getMediaDir } = require('./fileHelpers');
 
-/**
- * 从URL中提取本地文件路径
- * @param {string} url - 视频文件URL
- * @returns {string|null} - 本地文件路径，如果不是本地文件则返回null
- */
-function extractLocalFilePath(url) {
+// 只处理本系统生成的 /api/media/<hash>，云端地址直接跳过
+const MEDIA_URL_PATTERN = /^\/api\/media\/([a-f0-9]{64})$/;
+
+/** 删除本地媒体文件；地址不匹配、文件不存在都视为成功（幂等） */
+async function deleteLocalMedia(url) {
+  const match = typeof url === 'string' && url.match(MEDIA_URL_PATTERN);
+  if (!match) return true;
+
   try {
-    if (!url || typeof url !== 'string') return null;
-    
-    // 检查是否是API路径格式（/api/files/...）
-    if (url.startsWith('/api/files/')) {
-      const match = url.match(/^\/api\/files\/(images|videos)\/(.+)$/);
-      if (match) {
-        const [, type, filename] = match;
-        const uploadDir = type === 'images' 
-          ? config.upload.image.local.uploadDir 
-          : config.upload.video.local.uploadDir;
-        const absolutePath = path.join(process.cwd(), uploadDir, filename);
-        return absolutePath;
-      }
-    }
-    
-    return null;
+    await fs.rm(getMediaDir(match[1]), { recursive: true, force: true });
+    return true;
   } catch (error) {
-    console.error(`❌ 提取文件路径失败: ${url}`, error.message);
-    return null;
-  }
-}
-
-/**
- * 删除本地视频文件
- * @param {string} filePath - 文件路径
- * @returns {Promise<boolean>} - 删除是否成功
- */
-async function deleteLocalFile(filePath) {
-  try {
-    if (!filePath || typeof filePath !== 'string') {
-      console.warn('⚠️ 无效的文件路径');
-      return false;
-    }
-
-    // 安全检查：确保文件路径在项目目录内
-    const projectRoot = process.cwd();
-    const resolvedPath = path.resolve(filePath);
-    if (!resolvedPath.startsWith(projectRoot)) {
-      console.error(`❌ 安全检查失败，文件路径超出项目范围: ${filePath}`);
-      return false;
-    }
-
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-      return true;
-    } else {
-      return true; // 文件不存在也算成功
-    }
-  } catch (error) {
-    console.error(`❌ 删除视频文件失败: ${filePath}`, error.message);
+    console.error(`❌ 删除本地媒体失败: ${url}`, error.message);
     return false;
   }
 }
 
-/**
- * 清理废弃的视频文件
- * @param {Array} videoUrls - 需要删除的视频URL数组
- * @returns {Promise<{success: boolean, deletedCount: number, failedCount: number, errors: Array}>}
- */
-async function cleanupVideoFiles(videoUrls) {
-  if (!Array.isArray(videoUrls) || videoUrls.length === 0) {
-    return { success: true, deletedCount: 0, failedCount: 0, errors: [] };
-  }
-
-  let deletedCount = 0;
-  let failedCount = 0;
-  const errors = [];
-
-  for (const url of videoUrls) {
-    try {
-      const filePath = extractLocalFilePath(url);
-      
-      if (filePath) {
-        // 只处理本地文件
-        const success = await deleteLocalFile(filePath);
-        if (success) {
-          deletedCount++;
-        } else {
-          failedCount++;
-          errors.push(`删除失败: ${url}`);
-        }
-      } else {
-        // 云端文件或其他类型的URL，跳过处理
-        console.log(`⏭️ 跳过非本地文件: ${url}`);
-      }
-    } catch (error) {
-      failedCount++;
-      errors.push(`处理文件时出错 ${url}: ${error.message}`);
-      console.error(`❌ 处理视频文件时出错: ${url}`, error.message);
+/** 清理一组 URL，cloud/空值跳过，返回汇总结果 */
+async function cleanupFiles(urls) {
+  const result = { success: true, deletedCount: 0, failedCount: 0, errors: [] };
+  for (const url of urls || []) {
+    if (typeof url !== 'string' || !MEDIA_URL_PATTERN.test(url)) continue;
+    if (await deleteLocalMedia(url)) {
+      result.deletedCount++;
+    } else {
+      result.failedCount++;
+      result.errors.push(`删除文件失败: ${url}`);
     }
   }
-
-
-  
-  return {
-    success: failedCount === 0,
-    deletedCount,
-    failedCount,
-    errors
-  };
+  result.success = result.failedCount === 0;
+  return result;
 }
 
 /**
- * 清理废弃的封面图片文件
- * @param {Array} coverUrls - 需要删除的封面图片URL数组
- * @returns {Promise<{success: boolean, deletedCount: number, failedCount: number, errors: Array}>}
- */
-async function cleanupCoverFiles(coverUrls) {
-  if (!Array.isArray(coverUrls) || coverUrls.length === 0) {
-    return { success: true, deletedCount: 0, failedCount: 0, errors: [] };
-  }
-
-  let deletedCount = 0;
-  let failedCount = 0;
-  const errors = [];
-
-  for (const url of coverUrls) {
-    try {
-      if (!url || typeof url !== 'string') continue;
-
-      const filePath = extractLocalFilePath(url);
-
-      if (filePath) {
-        const success = await deleteLocalFile(filePath);
-        if (success) {
-          deletedCount++;
-        } else {
-          failedCount++;
-          errors.push(`删除封面失败: ${url}`);
-        }
-      } else {
-        // 云端文件或其他类型的URL，跳过处理
-        console.log(`⏭️ 跳过非本地文件: ${url}`);
-      }
-    } catch (error) {
-      failedCount++;
-      errors.push(`处理封面文件时出错 ${url}: ${error.message}`);
-      console.error(`❌ 处理封面文件时出错: ${url}`, error.message);
-    }
-  }
-
-
-  
-  return {
-    success: failedCount === 0,
-    deletedCount,
-    failedCount,
-    errors
-  };
-}
-
-/**
- * 批量清理文件（视频和封面）
- * @param {Array} videoUrls - 视频URL数组
- * @param {Array} coverUrls - 封面URL数组
- * @returns {Promise<{success: boolean, videoResult: Object, coverResult: Object}>}
+ * 批量清理视频与封面
+ *
+ * 接口契约（已随内容寻址重构调整，调用方需注意与旧版实现的差异）：
+ * - 返回结构为 { success, deletedCount, failedCount, errors: string[], videoFiles, coverFiles }，
+ *   其中 videoFiles / coverFiles 也是同样的结构（旧版为 { success, errors: <失败数量> }）
+ * - 每个条目的删除都是幂等的：云端地址、非法地址、文件本已不存在都视为成功
+ * - 单个文件删除失败不再抛出异常，而是计入 failedCount / errors；任一条失败时整体 success 为 false
+ * - deletedCount 统计本地地址的删除尝试次数，云端/非法地址不计入
  */
 async function batchCleanupFiles(videoUrls = [], coverUrls = []) {
-  try {
-    const [videoResult, coverResult] = await Promise.all([
-      cleanupVideoFiles(videoUrls),
-      cleanupCoverFiles(coverUrls)
-    ]);
+  const [videoFiles, coverFiles] = await Promise.all([
+    cleanupFiles(videoUrls),
+    cleanupFiles(coverUrls)
+  ]);
 
-    const overallSuccess = videoResult.errors.length === 0 && coverResult.errors.length === 0;
-    
-    return {
-        success: overallSuccess,
-        videoFiles: {
-            success: videoResult.success,
-            errors: videoResult.errors.length
-        },
-        coverFiles: {
-            success: coverResult.success,
-            errors: coverResult.errors.length
-        },
-        allErrors: [...videoResult.errors, ...coverResult.errors]
-    };
-  } catch (error) {
-    console.error('❌ 批量文件清理失败:', error.message);
-    return {
-      success: false,
-      videoResult: { success: false, deletedCount: 0, failedCount: 0, errors: [error.message] },
-      coverResult: { success: false, deletedCount: 0, failedCount: 0, errors: [error.message] }
-    };
-  }
+  return {
+    success: videoFiles.success && coverFiles.success,
+    deletedCount: videoFiles.deletedCount + coverFiles.deletedCount,
+    failedCount: videoFiles.failedCount + coverFiles.failedCount,
+    errors: [...videoFiles.errors, ...coverFiles.errors],
+    videoFiles,
+    coverFiles
+  };
 }
 
 module.exports = {
-  cleanupVideoFiles,
-  cleanupCoverFiles,
-  batchCleanupFiles,
-  extractLocalFilePath,
-  deleteLocalFile
+  deleteLocalMedia,
+  batchCleanupFiles
 };

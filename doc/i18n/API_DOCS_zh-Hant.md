@@ -2348,54 +2348,28 @@ GET /api/auth/check-user-id?user_id=user001
 
 ---
 
-## 檔案存取接口
+## 媒體存取接口
 
-### 1. 獲取圖片檔案
-**接口地址**: `GET /api/files/images/:filename`
+### 1. 獲取媒體檔案
+**接口地址**: `GET /api/media/:hash`
 **需要認證**: 否
 
 **路徑參數**:
 | 參數 | 類型 | 必填 | 說明 |
 |------|------|------|------|
-| filename | string | 是 | 圖片檔案名 |
+| hash | string | 是 | 檔案內容的 SHA-256（64 位小寫十六進位） |
 
 **說明**:
-- 透過 API 路由存取本地儲存的圖片檔案
-- 支援格式: jpg, jpeg, png, gif, webp
-- 自動設定正確的 Content-Type 響應標頭
-- 支援瀏覽器快取（Cache-Control: public, max-age=31536000）
-
-**響應**:
-- 成功: 回傳圖片檔案二進位數據
-- 失敗: 回傳 JSON 格式的錯誤資訊
-
-**錯誤示例**:
-```json
-{
-  "code": 404,
-  "message": "檔案存取失敗"
-}
-```
-
-### 2. 獲取影片檔案
-**接口地址**: `GET /api/files/videos/:filename`
-**需要認證**: 否
-
-**路徑參數**:
-| 參數 | 類型 | 必填 | 說明 |
-|------|------|------|------|
-| filename | string | 是 | 影片檔案名 |
-
-**說明**:
-- 透過 API 路由存取本地儲存的影片檔案
-- 支援格式: mp4, avi, mov, wmv, flv, webm
+- 圖片與影片共用同一存取入口，URL 中不帶副檔名
+- 檔案按內容尋址儲存：`<uploadDir>/<hash 前2位>/<hash 第3-4位>/<hash>/<hash>.<ext>`，伺服器從雜湊目錄中的實際檔案決定副檔名
+- 支援格式：圖片 jpg、jpeg、png、gif、webp；影片 mp4、avi、mov、wmv、flv、webm
 - 自動設定正確的 Content-Type 響應標頭
 - 支援瀏覽器快取（Cache-Control: public, max-age=31536000）
 - 使用流式傳輸，最佳化大檔案處理的記憶體佔用
 
 **響應**:
-- 成功: 回傳影片檔案二進位數據
-- 失敗: 回傳 JSON 格式的錯誤資訊
+- 成功: 回傳檔案二進位數據
+- 失敗: 回傳 JSON 格式的錯誤資訊（hash 格式錯誤回傳 400，檔案不存在回傳 404）
 
 **錯誤示例**:
 ```json
@@ -2406,11 +2380,13 @@ GET /api/auth/check-user-id?user_id=user001
 ```
 
 **安全特性**:
-- 檔名驗證（只允許字母、數字、下劃線、點、連字符）
-- 防範路徑遍歷攻擊（Path Traversal）
-- 檔案類型驗證，只允許特定格式的檔案
-- 檔案大小限制
-- 檔案存在性檢查，避免不存在的檔案請求
+- 路徑參數必須是 64 位小寫十六進位 SHA-256，格式不符直接回傳 400，不參與任何路徑拼接，杜絕路徑遍歷
+- 目標路徑完全由雜湊推導（`<uploadDir>/<hash 前2位>/<hash 第3-4位>/<hash>/`），介面不接受任何路徑片段或副檔名
+- 副檔名白名單驗證：僅辨識 jpg、jpeg、png、gif、webp、mp4、avi、mov、wmv、flv、webm；雜湊目錄中沒有白名單副檔名的檔案一律視為不存在（404）
+- 檔案存在性驗證：目標檔案不存在回傳 404
+- Content-Type 由實際副檔名決定，Content-Length 由 `sendFile` 設定；支援 Range 請求（影片拖動進度、斷點續傳）
+- 檔案大小上限不在本介面校驗：上傳介面依 `IMAGE_MAX_SIZE`（預設 10mb）/ `VIDEO_MAX_SIZE`（預設 100mb）限制，存取介面不做二次檢查
+- 回應標頭 `Cache-Control: public, max-age=31536000, immutable`（365 天，內容尋址 URL 的內容不會改變）
 
 ---
 
