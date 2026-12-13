@@ -65,7 +65,7 @@ Authorization: Bearer <access_token>
 
 **关于 `expires_in`**
 
-登录与刷新接口响应中的 `expires_in` 固定返回 `3600`，实际有效期请以 `access_token` 中的 `exp` 声明为准。
+登录、注册与刷新接口响应中的 `expires_in` 是 `access_token` 的实际有效期（秒），由 `JWT_EXPIRES_IN` 决定：默认 7 天即 `604800`，与该令牌 `exp - iat` 一致。服务端会话的 `expires_at` 与 `refresh_token` 有效期对齐（默认 30 天），在 `refresh_token` 有效期内均可调用刷新接口续期。
 
 ### 分页参数
 支持分页的接口通用参数：
@@ -203,7 +203,7 @@ Content-Type: application/json
     "tokens": {
       "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
       "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-      "expires_in": 3600
+      "expires_in": 604800
     }
   }
 }
@@ -224,7 +224,7 @@ Content-Type: application/json
 | data.user.like_count | number | 获赞数，新用户为 0 |
 | data.tokens.access_token | string | 访问令牌（JWT，7 天） |
 | data.tokens.refresh_token | string | 刷新令牌（JWT，30 天） |
-| data.tokens.expires_in | number | 固定返回 3600，实际以 access_token 的 exp 为准 |
+| data.tokens.expires_in | number | 访问令牌实际有效期（秒），默认 7 天即 604800，与 `exp - iat` 一致 |
 
 ### 4. 用户登录
 **接口地址**: `POST /api/auth/login`
@@ -282,7 +282,7 @@ Content-Type: application/json
     "tokens": {
       "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
       "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-      "expires_in": 3600
+      "expires_in": 604800
     }
   }
 }
@@ -300,7 +300,7 @@ Content-Type: application/json
 | data.user.interests | array | 兴趣标签，未填写为 null |
 | data.tokens.access_token | string | 访问令牌（JWT，7 天） |
 | data.tokens.refresh_token | string | 刷新令牌（JWT，30 天） |
-| data.tokens.expires_in | number | 固定返回 3600，实际以 access_token 的 exp 为准 |
+| data.tokens.expires_in | number | 访问令牌实际有效期（秒），默认 7 天即 604800，与 `exp - iat` 一致 |
 
 ### 5. 刷新令牌
 **接口地址**: `POST /api/auth/refresh`
@@ -336,7 +336,7 @@ Content-Type: application/json
   "data": {
     "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
     "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-    "expires_in": 3600
+    "expires_in": 604800
   }
 }
 ```
@@ -346,7 +346,7 @@ Content-Type: application/json
 |------|------|------|
 | data.access_token | string | 新的访问令牌（JWT，7 天） |
 | data.refresh_token | string | 新的刷新令牌（JWT，30 天），需覆盖本地旧值 |
-| data.expires_in | number | 固定返回 3600，实际以 access_token 的 exp 为准 |
+| data.expires_in | number | 新的访问令牌实际有效期（秒），默认 7 天即 604800，与 `exp - iat` 一致 |
 
 ### 6. 退出登录
 **接口地址**: `POST /api/auth/logout`
@@ -2972,7 +2972,7 @@ Content-Type: application/json
     "tokens": {
       "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
       "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-      "expires_in": 3600
+      "expires_in": 604800
     }
   }
 }
@@ -3011,7 +3011,7 @@ Content-Type: application/json
   "data": {
     "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
     "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-    "expires_in": 3600
+    "expires_in": 604800
   }
 }
 ```

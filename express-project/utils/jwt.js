@@ -23,6 +23,26 @@ function generateRefreshToken(payload) {
 }
 
 /**
+ * 读取令牌的实际有效期（秒）
+ *
+ * 直接以已签发令牌的 exp/iat 为准，避免接口返回的 expires_in 与
+ * JWT_EXPIRES_IN / REFRESH_TOKEN_EXPIRES_IN 配置脱节。
+ *
+ * @param {String} token - JWT token
+ * @returns {Number} 有效期秒数
+ */
+function getTokenTtlSeconds(token) {
+  const decoded = jwt.decode(token);
+  if (!decoded || typeof decoded.exp !== 'number') {
+    throw new Error('无法解析令牌有效期');
+  }
+  if (typeof decoded.iat === 'number') {
+    return decoded.exp - decoded.iat;
+  }
+  return Math.max(0, Math.ceil(decoded.exp - Date.now() / 1000));
+}
+
+/**
  * 验证令牌
  * @param {String} token - JWT token
  * @returns {Object} 解码后的用户信息
@@ -53,5 +73,6 @@ module.exports = {
   generateRefreshToken,
   verifyToken,
   extractTokenFromHeader,
+  getTokenTtlSeconds,
   JWT_SECRET
 };

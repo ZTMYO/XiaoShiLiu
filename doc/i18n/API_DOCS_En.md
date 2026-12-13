@@ -65,7 +65,7 @@ Only one valid session is kept per user: calling the login endpoint invalidates 
 
 **About `expires_in`**
 
-The `expires_in` field returned by login and refresh is fixed at `3600`; the actual validity is determined by the `exp` claim in `access_token`.
+The `expires_in` field returned by register, login, and refresh is the actual lifetime of `access_token` in seconds, determined by `JWT_EXPIRES_IN`: 7 days by default, i.e. `604800`, equal to the token's `exp - iat`. The server session's `expires_at` is aligned with the `refresh_token` lifetime (30 days by default), so the refresh endpoint can renew tokens for as long as the `refresh_token` is valid.
 
 ### Pagination Parameters
 General parameters for interfaces that support pagination:
@@ -185,7 +185,7 @@ GET /api/auth/check-user-id?user_id=user001
     "tokens": {
       "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
       "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-      "expires_in": 3600
+      "expires_in": 604800
     }
   }
 }
@@ -221,7 +221,7 @@ GET /api/auth/check-user-id?user_id=user001
     "tokens": {
       "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
       "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-      "expires_in": 3600
+      "expires_in": 604800
     }
   }
 }
@@ -243,7 +243,7 @@ GET /api/auth/check-user-id?user_id=user001
   "data": {
     "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
     "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-    "expires_in": 3600
+    "expires_in": 604800
   }
 }
 ```
@@ -2702,7 +2702,7 @@ Administrator interfaces use JWT authentication:
     "tokens": {
       "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
       "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-      "expires_in": 3600
+      "expires_in": 604800
     }
   }
 }
@@ -2740,7 +2740,7 @@ Administrator interfaces use JWT authentication:
   "data": {
     "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
     "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-    "expires_in": 3600
+    "expires_in": 604800
   }
 }
 ```

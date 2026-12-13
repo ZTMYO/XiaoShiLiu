@@ -65,7 +65,7 @@ Authorization: Bearer <access_token>
 
 **關於 `expires_in`**
 
-登錄與刷新接口響應中的 `expires_in` 固定返回 `3600`，實際有效期請以 `access_token` 中的 `exp` 聲明為準。
+登錄、註冊與刷新接口響應中的 `expires_in` 是 `access_token` 的實際有效期（秒），由 `JWT_EXPIRES_IN` 決定：預設 7 天即 `604800`，與該令牌 `exp - iat` 一致。服務端會話的 `expires_at` 與 `refresh_token` 有效期對齊（預設 30 天），在 `refresh_token` 有效期內均可調用刷新接口續期。
 
 ### 分頁參數
 支持分頁的接口通用參數：
@@ -185,7 +185,7 @@ GET /api/auth/check-user-id?user_id=user001
     "tokens": {
       "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
       "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-      "expires_in": 3600
+      "expires_in": 604800
     }
   }
 }
@@ -221,7 +221,7 @@ GET /api/auth/check-user-id?user_id=user001
     "tokens": {
       "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
       "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-      "expires_in": 3600
+      "expires_in": 604800
     }
   }
 }
@@ -243,7 +243,7 @@ GET /api/auth/check-user-id?user_id=user001
   "data": {
     "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
     "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-    "expires_in": 3600
+    "expires_in": 604800
   }
 }
 ```
@@ -2703,7 +2703,7 @@ GET /api/auth/check-user-id?user_id=user001
     "tokens": {
       "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
       "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-      "expires_in": 3600
+      "expires_in": 604800
     }
   }
 }
@@ -2741,7 +2741,7 @@ GET /api/auth/check-user-id?user_id=user001
   "data": {
     "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
     "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-    "expires_in": 3600
+    "expires_in": 604800
   }
 }
 ```

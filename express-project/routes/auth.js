@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { HTTP_STATUS, RESPONSE_CODES, ERROR_MESSAGES } = require('../constants');
 const { pool, email: emailConfig, rateLimit: { loginLock } } = require('../config/config');
-const { generateAccessToken, generateRefreshToken, verifyToken } = require('../utils/jwt');
+const { generateAccessToken, generateRefreshToken, verifyToken, getTokenTtlSeconds } = require('../utils/jwt');
 const { authenticateToken } = require('../middleware/auth');
 const { getIPLocation, getRealIP } = require('../utils/ipLocation');
 const { sendEmailCode } = require('../utils/email');
@@ -643,8 +643,8 @@ router.post('/register', async (req, res) => {
 
     // 保存会话
     await pool.execute(
-      'INSERT INTO user_sessions (user_id, token, refresh_token, expires_at, user_agent, is_active) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 7 DAY), ?, 1)',
-      [userId.toString(), accessToken, refreshToken, userAgent]
+      'INSERT INTO user_sessions (user_id, token, refresh_token, expires_at, user_agent, is_active) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL ? SECOND), ?, 1)',
+      [userId.toString(), accessToken, refreshToken, getTokenTtlSeconds(refreshToken), userAgent]
     );
 
     // 获取完整用户信息
@@ -663,7 +663,7 @@ router.post('/register', async (req, res) => {
         tokens: {
           access_token: accessToken,
           refresh_token: refreshToken,
-          expires_in: 3600
+          expires_in: getTokenTtlSeconds(accessToken)
         }
       }
     });
@@ -737,8 +737,8 @@ router.post('/login', async (req, res) => {
     // 清除旧会话并保存新会话
     await pool.execute('UPDATE user_sessions SET is_active = 0 WHERE user_id = ?', [user.id.toString()]);
     await pool.execute(
-      'INSERT INTO user_sessions (user_id, token, refresh_token, expires_at, user_agent, is_active) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 7 DAY), ?, 1)',
-      [user.id.toString(), accessToken, refreshToken, userAgent]
+      'INSERT INTO user_sessions (user_id, token, refresh_token, expires_at, user_agent, is_active) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL ? SECOND), ?, 1)',
+      [user.id.toString(), accessToken, refreshToken, getTokenTtlSeconds(refreshToken), userAgent]
     );
 
     // 更新用户对象中的location字段
@@ -768,7 +768,7 @@ router.post('/login', async (req, res) => {
         tokens: {
           access_token: accessToken,
           refresh_token: refreshToken,
-          expires_in: 3600
+          expires_in: getTokenTtlSeconds(accessToken)
         }
       }
     });
@@ -817,8 +817,8 @@ router.post('/refresh', async (req, res) => {
 
     // 更新会话
     await pool.execute(
-      'UPDATE user_sessions SET token = ?, refresh_token = ?, expires_at = DATE_ADD(NOW(), INTERVAL 7 DAY), user_agent = ? WHERE id = ?',
-      [newAccessToken, newRefreshToken, userAgent, sessionRows[0].id.toString()]
+      'UPDATE user_sessions SET token = ?, refresh_token = ?, expires_at = DATE_ADD(NOW(), INTERVAL ? SECOND), user_agent = ? WHERE id = ?',
+      [newAccessToken, newRefreshToken, getTokenTtlSeconds(newRefreshToken), userAgent, sessionRows[0].id.toString()]
     );
 
     res.json({
@@ -827,7 +827,7 @@ router.post('/refresh', async (req, res) => {
       data: {
         access_token: newAccessToken,
         refresh_token: newRefreshToken,
-        expires_in: 3600
+        expires_in: getTokenTtlSeconds(newAccessToken)
       }
     });
   } catch (error) {
@@ -980,8 +980,8 @@ router.post('/admin/login', async (req, res) => {
     // 清除旧会话并保存新会话
     await pool.execute('UPDATE admin_sessions SET is_active = 0 WHERE admin_id = ?', [admin.id.toString()]);
     await pool.execute(
-      'INSERT INTO admin_sessions (admin_id, token, refresh_token, expires_at, user_agent, is_active) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 7 DAY), ?, 1)',
-      [admin.id.toString(), accessToken, refreshToken, userAgent]
+      'INSERT INTO admin_sessions (admin_id, token, refresh_token, expires_at, user_agent, is_active) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL ? SECOND), ?, 1)',
+      [admin.id.toString(), accessToken, refreshToken, getTokenTtlSeconds(refreshToken), userAgent]
     );
 
     // 移除密码字段
@@ -995,7 +995,7 @@ router.post('/admin/login', async (req, res) => {
         tokens: {
           access_token: accessToken,
           refresh_token: refreshToken,
-          expires_in: 3600
+          expires_in: getTokenTtlSeconds(accessToken)
         }
       }
     });
@@ -1080,8 +1080,8 @@ router.post('/admin/refresh', async (req, res) => {
 
     // 更新会话
     await pool.execute(
-      'UPDATE admin_sessions SET token = ?, refresh_token = ?, expires_at = DATE_ADD(NOW(), INTERVAL 7 DAY), user_agent = ? WHERE id = ?',
-      [newAccessToken, newRefreshToken, userAgent, sessionRows[0].id.toString()]
+      'UPDATE admin_sessions SET token = ?, refresh_token = ?, expires_at = DATE_ADD(NOW(), INTERVAL ? SECOND), user_agent = ? WHERE id = ?',
+      [newAccessToken, newRefreshToken, getTokenTtlSeconds(newRefreshToken), userAgent, sessionRows[0].id.toString()]
     );
 
     res.json({
@@ -1090,7 +1090,7 @@ router.post('/admin/refresh', async (req, res) => {
       data: {
         access_token: newAccessToken,
         refresh_token: newRefreshToken,
-        expires_in: 3600
+        expires_in: getTokenTtlSeconds(newAccessToken)
       }
     });
   } catch (error) {
