@@ -246,7 +246,145 @@ router.get('/', async (req, res) => {
   }
 });
 
-// 获取用户发布的笔记列表
+// 获取本人笔记列表（含已发布/待审核/未过审，需登录；不接受 status 参数）
+router.get('/me/posts', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 20;
+    const offset = (page - 1) * limit;
+    const currentUserId = req.user.id;
+    const category = req.query.category;
+    const keyword = req.query.keyword;
+    const sort = req.query.sort || 'created_at';
+
+    // 构建查询条件
+    let whereConditions = ['p.user_id = ?'];
+    let queryParams = [userId.toString()];
+
+    // 本人管理页：已发布(0)、待审核(2)、未过审(3)
+    whereConditions.push('p.status IN (0, 2, 3)');
+
+    if (category) {
+      whereConditions.push('p.category_id = ?');
+      queryParams.push(category);
+    }
+
+    if (keyword) {
+      whereConditions.push('(p.title LIKE ? OR p.content LIKE ?)');
+      queryParams.push(`%${keyword}%`, `%${keyword}%`);
+    }
+
+    // 构建排序条件
+    const allowedSortFields = ['created_at', 'view_count', 'like_count', 'collect_count', 'comment_count'];
+    const sortField = allowedSortFields.includes(sort) ? sort : 'created_at';
+    const orderBy = `ORDER BY p.${sortField} DESC`;
+
+    // 查询本人发布的笔记
+    const query = `
+      SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.location, c.name as category
+      FROM posts p
+      LEFT JOIN users u ON p.user_id = u.id
+      LEFT JOIN categories c ON p.category_id = c.id
+      WHERE ${whereConditions.join(' AND ')}
+      ${orderBy}
+      LIMIT ? OFFSET ?
+    `;
+    queryParams.push(limit.toString(), offset.toString());
+
+    const [rows] = await pool.execute(query, queryParams);
+    // 获取每个笔记的图片、标签和用户点赞收藏状态
+    if (rows.length > 0) {
+      const postIds = rows.map(p => p.id);
+
+      // 批量获取视频信息
+      const [videos] = await pool.query('SELECT post_id, video_url, cover_url FROM post_videos WHERE post_id IN (?)', [postIds]);
+      const videoMap = {};
+      videos.forEach(v => { videoMap[v.post_id] = v; });
+
+      // 批量获取图片信息
+      const [images] = await pool.query('SELECT post_id, image_url FROM post_images WHERE post_id IN (?) ORDER BY post_id, id', [postIds]);
+      const imageMap = {};
+      images.forEach(img => {
+        if (!imageMap[img.post_id]) imageMap[img.post_id] = [];
+        imageMap[img.post_id].push(img.image_url);
+      });
+
+      // 批量获取标签信息
+      const [tags] = await pool.query(
+        'SELECT pt.post_id, t.id, t.name FROM tags t JOIN post_tags pt ON t.id = pt.tag_id WHERE pt.post_id IN (?)',
+        [postIds]
+      );
+      const tagMap = {};
+      tags.forEach(t => {
+        if (!tagMap[t.post_id]) tagMap[t.post_id] = [];
+        tagMap[t.post_id].push({ id: t.id, name: t.name });
+      });
+
+      // 批量获取点赞状态
+      let likedPostIds = new Set();
+      if (currentUserId) {
+        const [likes] = await pool.query(
+          'SELECT target_id FROM likes WHERE user_id = ? AND target_type = 1 AND target_id IN (?)',
+          [currentUserId.toString(), postIds]
+        );
+        likedPostIds = new Set(likes.map(l => l.target_id.toString()));
+      }
+
+      // 批量获取收藏状态
+      let collectedPostIds = new Set();
+      if (currentUserId) {
+        const [collections] = await pool.query(
+          'SELECT post_id FROM collections WHERE user_id = ? AND post_id IN (?)',
+          [currentUserId.toString(), postIds]
+        );
+        collectedPostIds = new Set(collections.map(c => c.post_id.toString()));
+      }
+
+      // 组装数据
+      for (let post of rows) {
+        if (post.type === 2) {
+          const video = videoMap[post.id];
+          post.images = video && video.cover_url ? [video.cover_url] : [];
+          post.video_url = video ? video.video_url : null;
+          post.image = video && video.cover_url ? video.cover_url : null;
+        } else {
+          const postImages = imageMap[post.id] || [];
+          post.images = postImages;
+          post.image = postImages.length > 0 ? postImages[0] : null;
+        }
+        post.tags = tagMap[post.id] || [];
+        post.liked = likedPostIds.has(post.id.toString());
+        post.collected = collectedPostIds.has(post.id.toString());
+      }
+    }
+
+    // 计算总数时也要考虑筛选条件
+    const countQuery = `SELECT COUNT(*) as total FROM posts p WHERE ${whereConditions.join(' AND ')}`;
+    const countParams = queryParams.slice(0, -2); // 移除limit和offset参数
+    const [countResult] = await pool.execute(countQuery, countParams);
+    const total = countResult[0].total;
+
+    res.json({
+      code: RESPONSE_CODES.SUCCESS,
+      message: 'success',
+      data: {
+        posts: rows,
+        pagination: {
+          page,
+          limit,
+          total,
+          pages: Math.ceil(total / limit)
+        }
+      }
+    });
+  } catch (error) {
+    console.error('获取本人笔记列表失败:', error);
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ code: RESPONSE_CODES.ERROR, message: ERROR_MESSAGES.INTERNAL_SERVER_ERROR });
+  }
+});
+
+// 获取用户发布的笔记列表（公开接口，固定只返回已发布笔记，不接受 status 参数）
 router.get('/:id/posts', optionalAuth, async (req, res) => {
   try {
     const userIdParam = req.params.id;
@@ -257,7 +395,6 @@ router.get('/:id/posts', optionalAuth, async (req, res) => {
     const category = req.query.category;
     const keyword = req.query.keyword;
     const sort = req.query.sort || 'created_at';
-    const statusFilter = req.query.status; // 状态筛选参数
 
     // 始终通过小石榴号查找对应的数字ID
     const [userRows] = await pool.execute('SELECT id FROM users WHERE user_id = ?', [userIdParam]);
@@ -270,16 +407,8 @@ router.get('/:id/posts', optionalAuth, async (req, res) => {
     let whereConditions = ['p.user_id = ?'];
     let queryParams = [userId.toString()];
 
-    // 根据status参数决定查询哪些状态
-    // status=all: 查询已发布(0)、待审核(2)和未过审(3) - 用于笔记管理
-    // status=published: 只查询已发布(0) - 用于个人主页
-    // 默认: 只查询已发布(0)
-    if (statusFilter === 'all') {
-      whereConditions.push('p.status IN (0, 2, 3)');
-    } else {
-      // 默认只查询已发布的笔记
-      whereConditions.push('p.status = 0');
-    }
+    // 公开接口固定只查询已发布的笔记
+    whereConditions.push('p.status = 0');
 
     if (category) {
       whereConditions.push('p.category_id = ?');
@@ -1323,6 +1452,12 @@ router.put('/:id/password', authenticateToken, async (req, res) => {
     if (passwordRows.length === 0) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '当前密码错误' });
     }
+
+    // 改密后旧令牌必须立即失效：保留当前设备的会话，其余会话（含被盗令牌）全部吊销
+    await pool.execute(
+      'UPDATE user_sessions SET is_active = 0 WHERE user_id = ? AND token <> ?',
+      [targetUserId.toString(), req.token]
+    );
 
     // 更新密码（使用SHA2哈希加密）
     await pool.execute(

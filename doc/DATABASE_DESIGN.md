@@ -188,17 +188,18 @@
 | post_id | BIGINT | 笔记 ID，外键关联 posts |
 | user_id | BIGINT | 评论用户 ID，外键关联 users |
 | parent_id | BIGINT | 父评论 ID，回复评论时使用，可为空 |
+| root_id | BIGINT | 所属根评论 ID，顶级评论为空，回复指向所属顶级评论（用于按根评论分页展开回复） |
 | content | TEXT | 评论内容 |
 | like_count | INT | 点赞数，默认 0 |
 | is_pinned | TINYINT(1) | 是否置顶：0-否，1-是，默认 0 |
 | status | TINYINT(1) | 评论状态：0-待审核，1-正常显示，2-审核未通过，默认 1 |
 | created_at | TIMESTAMP | 评论时间 |
 
-**索引：** `PRIMARY KEY(id)`、`KEY idx_post_id(post_id)`、`KEY idx_user_id(user_id)`、`KEY idx_parent_id(parent_id)`、`KEY idx_status(status)`、`KEY idx_created_at(created_at)`
+**索引：** `PRIMARY KEY(id)`、`KEY idx_post_id(post_id)`、`KEY idx_user_id(user_id)`、`KEY idx_parent_id(parent_id)`、`KEY idx_root_id(root_id)`、`KEY idx_status(status)`、`KEY idx_created_at(created_at)`
 
 **外键：** `post_id` → `posts(id)` ON DELETE CASCADE；`user_id` → `users(id)` ON DELETE CASCADE；`parent_id` → `comments(id)` ON DELETE CASCADE
 
-**说明：** 只有 `status=1` 对所有人可见；`status=0/2` 仅评论作者本人可见（`posts.js` / `comments.js` 的列表查询按 `user_id` 放行）。`status=2` 的评论内容会被替换为「违规评论」。`posts.comment_count` 只统计 `status=1` 的评论。
+**说明：** 只有 `status=1` 对所有人可见；`status=0/2` 仅评论作者本人可见（`posts.js` / `comments.js` 的列表查询按 `user_id` 放行）。`status=2` 的评论内容会被替换为「违规评论」。`posts.comment_count` 只统计 `status=1` 的评论。回复按 `root_id` 扁平化分页：顶级评论 `root_id` 为 NULL，回复的 `root_id` 指向所属顶级评论 ID，任意层级回复一次分页查出。
 
 ## 13. 通知表 (notifications)
 

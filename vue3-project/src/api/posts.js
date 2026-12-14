@@ -124,14 +124,11 @@ export async function getPostList(params = {}) {
           query.sort = sort
         }
 
-        // 传递状态筛选参数
-        // status=all: 查询已发布(0)和待审核(2) - 用于笔记管理
-        // 不传或status=published: 只查询已发布(0) - 用于个人主页
-        if (status) {
-          query.status = status
-        }
-
-        response = await postApi.getUserPosts(userId, query)
+        // 笔记管理页（status=all）走本人接口，服务端按登录用户返回全部状态
+        // 其余场景走公开接口，固定只返回已发布笔记，不透传 status
+        response = status === 'all'
+          ? await postApi.getMyPosts(query)
+          : await postApi.getUserPosts(userId, query)
 
         if (response && response.success && response.data && response.data.posts) {
           return {
@@ -364,7 +361,7 @@ export async function getUserPosts(params = {}) {
       searchKeyword: keyword,
       category,
       sort,
-      status: status || 'all' // 笔记管理页面显示已发布(0)和待审核(2)的笔记
+      status
     }
 
     const response = await getPostList(queryParams)
@@ -450,8 +447,7 @@ export async function getDraftPosts(params = {}) {
       limit = 10,
       keyword = '',
       category = '',
-      sort = 'created_at',
-      user_id
+      sort = 'created_at'
     } = params
 
     const queryParams = {
@@ -459,9 +455,7 @@ export async function getDraftPosts(params = {}) {
       limit,
       keyword,
       category,
-      sort,
-      user_id,
-      status: 1 // 只获取草稿
+      sort
     }
 
     // 过滤空值参数
@@ -471,7 +465,7 @@ export async function getDraftPosts(params = {}) {
       }
     })
 
-    const response = await request.get('/posts', { params: queryParams })
+    const response = await postApi.getDrafts(queryParams)
 
     if (response.success && response.data && response.data.posts) {
       const transformedPosts = response.data.posts.map(transformPostData)

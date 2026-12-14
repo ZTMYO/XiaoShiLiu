@@ -35,11 +35,7 @@ DB_PASSWORD=123456
 # ② JWT 密钥
 JWT_SECRET=xiaoshiliu_secret_key_2025_docker
 
-# ③ 图片对外访问地址（改用域名/服务器 IP 时同步修改，否则图片裂图）
-LOCAL_BASE_URL=http://localhost:3001
-API_BASE_URL=http://localhost:3001
-
-# ④ 需要邮箱验证时开启并填写 SMTP（默认关闭）
+# ③ 需要邮箱验证时开启并填写 SMTP（默认关闭）
 EMAIL_ENABLED=false
 ```
 
@@ -101,12 +97,11 @@ cp .env.example .env
 npm install
 ```
 
-编辑 `.env`，以下四项必须确认：
+编辑 `.env`，以下三项必须确认：
 
 ```env
 DB_PASSWORD=123456                      # 数据库密码
 JWT_SECRET=xiaoshiliu_secret_key_2025   # JWT 密钥，生产环境务必更换
-API_BASE_URL=http://localhost:3001      # 后端对外访问地址
 CORS_ORIGIN=http://localhost:5173       # 允许跨域的前端地址
 ```
 
@@ -120,13 +115,16 @@ npm run generate-data  # 生成示例数据（可选）
 npm start              # 启动服务，默认 http://localhost:3001
 ```
 
-已有数据库升级（新增图片描述状态与任务表）：
+已有数据库升级（新增图片描述状态与任务表、评论回复 root_id）：
 
 ```bash
-npm run migrate-image-description
+npm run migrate-image-description   # 图片描述字段与任务表
+npm run migrate-comment-root-id     # 评论 root_id 字段、索引并回填历史回复（幂等）
 ```
 
-> 数据库相关脚本都在 `express-project/scripts/` 下：`init-database.js`（建库建表）、`init-database.sql`（纯 SQL 版，可直接在 MySQL 客户端执行）、`migrate-image-description.js`（已有库补图片描述字段/任务表）、`generate-data.js`（生成示例数据）、`update-sample-images.js`（刷新示例图链接）。
+> 评论 `root_id` 是评论接口的必需字段：升级已有数据库时，务必先执行 `migrate-comment-root-id`，再启动新版本后端；Docker 部署对应命令为 `docker compose exec backend node scripts/migrate-comment-root-id.js`。
+
+> 数据库相关脚本都在 `express-project/scripts/` 下：`init-database.js`（建库建表）、`init-database.sql`（纯 SQL 版，可直接在 MySQL 客户端执行）、`migrate-image-description.js`（已有库补图片描述字段/任务表）、`migrate-comment-root-id.js`（已有库补评论 root_id 并回填历史回复）、`generate-data.js`（生成示例数据）、`update-sample-images.js`（刷新示例图链接）。
 
 ### 3. 前端配置
 
@@ -182,14 +180,18 @@ npm run preview        # 本地预览，默认 http://localhost:4173
 
 | 策略 | 取值 | 说明 | 需要配置的变量 |
 |---|---|---|---|
-| 本地存储 | `local` | 存到服务器磁盘 | `IMAGE_LOCAL_UPLOAD_DIR`、`VIDEO_LOCAL_UPLOAD_DIR` |
+| 本地存储 | `local` | 存到服务器磁盘，路径为 `<LOCAL_UPLOAD_DIR>/<sha256 前2位>/<sha256 第3-4位>/<sha256>/<sha256>.<ext>`（两级哈希分片，避免单目录子目录过多） | `LOCAL_UPLOAD_DIR` |
 | 第三方图床 | `imagehost` | 上传到第三方图床（默认） | `IMAGEHOST_API_URL`、`IMAGEHOST_TIMEOUT` |
 | Cloudflare R2 | `r2` | 存到 R2 存储桶 | `R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`R2_ENDPOINT`、`R2_BUCKET_NAME`、`R2_ACCOUNT_ID`、`R2_REGION` |
-| 阿里云 OSS | `aliyun` | 存到 OSS 存储桶 | `OSS_REGION`、`OSS_BUCKET_NAME`、`OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET`、`OSS_IMAGE_PREFIX` |
+| 阿里云 OSS | `aliyun` | 存到 OSS 存储桶 | `OSS_REGION`、`OSS_BUCKET_NAME`、`OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET` |
 
-视频上传策略由 `VIDEO_UPLOAD_STRATEGY` 选择，支持 `local`、`r2` 和 `aliyun`（`aliyun` 复用图片的 OSS 变量，可用 `OSS_VIDEO_PREFIX` 指定视频目录前缀，默认 `videos/`）。文件大小上限由 `IMAGE_MAX_SIZE`（默认 10mb）和 `VIDEO_MAX_SIZE`（默认 100mb）控制。
+视频上传策略由 `VIDEO_UPLOAD_STRATEGY` 选择，支持 `local`、`r2` 和 `aliyun`（`aliyun` 复用图片的 OSS 变量）。云端与本地使用同一套内容寻址布局：`<sha256 前2位>/<sha256 第3-4位>/<sha256>/<sha256>.<ext>`。文件大小上限由 `IMAGE_MAX_SIZE`（默认 10mb）和 `VIDEO_MAX_SIZE`（默认 100mb）控制。
 
-> 使用 `local` 策略时，图片以 `/api/files/images/*` 相对路径返回，由前端同域访问，无需额外配置对外地址。
+> 使用 `local` 策略时，图片和视频都以 `/api/media/*` 相对路径返回，由前端同域访问，无需额外配置对外地址。
+
+> ⚠️ 升级提示：旧版本存放在 `uploads/images/`、`uploads/videos/` 下的文件不再被访问。升级后需把旧文件按新布局迁移，或重新上传；旧目录不会自动清理。
+>
+> 迁移可用 `scripts/migrate-media-urls.js`：先 `npm run migrate-media-urls` 预览（只读，不移动文件、不改库），确认后 `npm run migrate-media-urls -- --apply` 执行（移动文件并改写 `users.avatar`、`post_images.image_url`、`post_videos.video_url`、`post_videos.cover_url`、`comment_images.image_url`）。脚本会自动去重、生成 `<LOCAL_UPLOAD_DIR>/.media-migration-manifest.json` 清单，且可重复执行；`--help` 查看全部参数，外链/未识别的旧地址会写入报告保持原样（`--strict` 可让脚本以退出码 2 失败）。
 
 ### Cloudflare R2 配置
 
@@ -234,14 +236,11 @@ OSS_ACCESS_KEY_ID=your-access-key-id
 OSS_ACCESS_KEY_SECRET=your-access-key-secret
 # 可选：绑定自定义域名/CDN 后填写，留空则使用 https://<bucket>.<region>.aliyuncs.com
 OSS_PUBLIC_URL=
-# 可选：图片与视频的存放目录前缀，默认 images/ 与 videos/
-OSS_IMAGE_PREFIX=images/
-OSS_VIDEO_PREFIX=videos/
 ```
 
 - `OSS_REGION` 必须与 Bucket 实际所在地域一致
 - 绑定自定义域名或 CDN 后设置 `OSS_PUBLIC_URL`，并在前端 `.env` 中把域名以 `# VITE_OSS_IMAGE_HOSTS=img.example.com` 的形式补充，否则缩略图只对默认 OSS 域名生效
-- `OSS_IMAGE_PREFIX` 与 `OSS_VIDEO_PREFIX` 可用于按环境或用途隔离图片与视频
+- 对象 key 与本地布局一致（`<h1>/<h2>/<sha256>/<sha256>.<ext>`），图片和视频不再分目录；如需按环境隔离，请使用独立 Bucket
 
 > ⚠️ 上传报「阿里云 OSS 配置不完整」说明 AccessKey 或 Bucket 名称为空；配置无误却返回 403，优先检查「阻止公共访问」是否已关闭、防盗链白名单是否包含当前访问域名。
 
@@ -302,24 +301,18 @@ location /api {
 }
 ```
 
+限流按真实客户端 IP 计数，需要在 `.env` 配置 `TRUST_PROXY`（代码默认 `0` 不信任）：反代部署设为 `1`（Nginx → 后端），多层代理时按实际跳数调大（如外层 Nginx → 前端容器 Nginx → 后端为 2）。若后端端口直接暴露在公网，`X-Forwarded-For` 可被伪造，请用防火墙只放行反代来源。
+
 同源部署时浏览器请求走相对路径 `/api`，**不需要 CORS**；仅当前端域名与后端域名不一致时才需配置：
 
 ```env
 CORS_ORIGIN=https://yourdomain.com
 ```
 
-使用本地存储图片时，务必把对外访问地址改成真实域名：
-
-```env
-LOCAL_BASE_URL=https://yourdomain.com
-API_BASE_URL=https://yourdomain.com
-```
-
 **传统部署**：需要分别修改两份 `.env`（前端改完需重新执行 `npm run build`）：
 
 ```env
 # express-project/.env
-API_BASE_URL=https://yourdomain.com
 CORS_ORIGIN=https://yourdomain.com
 
 # vue3-project/.env
@@ -382,7 +375,7 @@ server {
 
 - 已更换 `DB_PASSWORD`、`JWT_SECRET` 等默认密钥
 - 已修改管理员默认密码 `123456`（含示例数据生成的 `admin2`、`admin3`）
-- `API_BASE_URL`、`LOCAL_BASE_URL`（或 `CORS_ORIGIN`、`VITE_API_BASE_URL`）已改为真实域名/IP，图片可正常显示
+- `CORS_ORIGIN`、`VITE_API_BASE_URL` 已改为真实域名/IP，图片可正常显示
 - 未将 `.env` 提交到版本控制
 - 数据库端口（默认 3307）未对公网开放
 - 已配置 HTTPS 与防火墙规则

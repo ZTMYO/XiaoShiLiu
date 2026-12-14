@@ -5,7 +5,7 @@
 ```env
 DEPLOY_PROFILE=online
 NODE_ENV=production
-TRUST_PROXY=true
+TRUST_PROXY=1
 CORS_ORIGIN=https://shiliu.space,https://www.shiliu.space,http://localhost:5173,http://localhost:5174
 FEATURE_ADMIN_WRITE=false
 FEATURE_USER_UPLOAD=false

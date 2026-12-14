@@ -15,12 +15,6 @@ const OSS = require('ali-oss');
  */
 async function saveImageToLocal(fileBuffer, filename, mimetype) {
   try {
-    // 确保上传目录存在
-    const uploadDir = path.join(process.cwd(), config.upload.image.local.uploadDir);
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true });
-    }
-
     // MIME类型到扩展名的映射
     const mimeToExt = {
       'image/jpeg': '.jpg',
@@ -32,25 +26,20 @@ async function saveImageToLocal(fileBuffer, filename, mimetype) {
 
     // 根据MIME类型获取正确的扩展名
     let ext = mimeToExt[mimetype] || path.extname(filename);
-    // 确保扩展名以.开头
-    if (!ext.startsWith('.')) {
-      ext = '.' + ext;
-    }
-    // 如果没有扩展名，使用.jpg作为默认
-    if (ext === '.') {
+    // 扩展名来自 MIME 映射或原文件名，两者都自带点；没有扩展名时回退 .jpg
+    if (!ext || ext === '.') {
       ext = '.jpg';
     }
 
-    // 生成唯一文件名
-    const hash = crypto.createHash('md5').update(fileBuffer).digest('hex');
-    const uniqueFilename = `${Date.now()}_${hash}${ext}`;
-    const filePath = path.join(uploadDir, uniqueFilename);
+    // 统一按 uploads/<sha256>/<sha256>.<ext> 存放，重复上传同一张图命中同一文件
+    const hash = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+    const uniqueFilename = `${hash}${ext}`;
+    const fileDir = path.join(path.resolve(process.cwd(), config.upload.local.uploadDir), hash.slice(0, 2), hash.slice(2, 4), hash);
+    fs.mkdirSync(fileDir, { recursive: true });
+    fs.writeFileSync(path.join(fileDir, uniqueFilename), fileBuffer);
 
-    // 保存文件
-    fs.writeFileSync(filePath, fileBuffer);
-
-    // 返回访问URL
-    const url = `/api/files/images/${uniqueFilename}`;
+    // 返回内容寻址访问URL，/api/media 统一处理图片与视频，不带扩展名
+    const url = `/api/media/${hash}`;
     return {
       success: true,
       url: url
@@ -73,12 +62,6 @@ async function saveImageToLocal(fileBuffer, filename, mimetype) {
  */
 async function saveVideoToLocal(fileBuffer, filename, mimetype) {
   try {
-    // 确保上传目录存在
-    const uploadDir = path.join(process.cwd(), config.upload.video.local.uploadDir);
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true });
-    }
-
     // MIME类型到扩展名的映射
     const mimeToExt = {
       'video/mp4': '.mp4',
@@ -91,29 +74,23 @@ async function saveVideoToLocal(fileBuffer, filename, mimetype) {
 
     // 根据MIME类型获取正确的扩展名
     let ext = mimeToExt[mimetype] || path.extname(filename);
-    // 确保扩展名以.开头
-    if (!ext.startsWith('.')) {
-      ext = '.' + ext;
-    }
-    // 如果没有扩展名，使用.mp4作为默认
-    if (ext === '.') {
+    // 扩展名来自 MIME 映射或原文件名，两者都自带点；没有扩展名时回退 .mp4
+    if (!ext || ext === '.') {
       ext = '.mp4';
     }
 
-    // 生成唯一文件名
-    const hash = crypto.createHash('md5').update(fileBuffer).digest('hex');
-    const uniqueFilename = `${Date.now()}_${hash}${ext}`;
-    const filePath = path.join(uploadDir, uniqueFilename);
+    // 统一按 uploads/<sha256>/<sha256>.<ext> 存放，重复上传同一个视频命中同一文件
+    const hash = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+    const uniqueFilename = `${hash}${ext}`;
+    const fileDir = path.join(path.resolve(process.cwd(), config.upload.local.uploadDir), hash.slice(0, 2), hash.slice(2, 4), hash);
+    fs.mkdirSync(fileDir, { recursive: true });
+    fs.writeFileSync(path.join(fileDir, uniqueFilename), fileBuffer);
 
-    // 保存文件
-    fs.writeFileSync(filePath, fileBuffer);
-
-    // 返回访问URL和文件路径
-    const url = `/api/files/videos/${uniqueFilename}`;
+    // 只返回内容寻址访问URL，绝对路径属于服务端内部信息，不向上传递
+    const url = `/api/media/${hash}`;
     return {
       success: true,
-      url: url,
-      filePath: filePath
+      url: url
     };
   } catch (error) {
     console.error('❌ 视频本地保存失败:', error.message);
@@ -153,12 +130,8 @@ async function uploadToImageHost(fileBuffer, filename, mimetype) {
 
     // 根据MIME类型获取正确的扩展名
     let ext = mimeToExt[mimetype] || path.extname(filename);
-    // 确保扩展名以.开头
-    if (!ext.startsWith('.')) {
-      ext = '.' + ext;
-    }
-    // 如果没有扩展名，使用.jpg作为默认
-    if (ext === '.') {
+    // 扩展名来自 MIME 映射或原文件名，两者都自带点；没有扩展名时回退 .jpg
+    if (!ext || ext === '.') {
       ext = '.jpg';
     }
 
@@ -264,18 +237,14 @@ async function uploadImageToR2(fileBuffer, filename, mimetype) {
 
     // 根据MIME类型获取正确的扩展名
     let ext = mimeToExt[mimetype] || path.extname(filename);
-    // 确保扩展名以.开头
-    if (!ext.startsWith('.')) {
-      ext = '.' + ext;
-    }
-    // 如果没有扩展名，使用.jpg作为默认
-    if (ext === '.') {
+    // 扩展名来自 MIME 映射或原文件名，两者都自带点；没有扩展名时回退 .jpg
+    if (!ext || ext === '.') {
       ext = '.jpg';
     }
 
-    // 生成唯一文件名
-    const hash = crypto.createHash('md5').update(fileBuffer).digest('hex');
-    const uniqueFilename = `images/${Date.now()}_${hash}${ext}`;
+    // 以内容 SHA-256 命名并两级分片：<h1>/<h2>/<sha256>/<sha256>.<ext>，重复上传命中同一对象
+    const hash = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+    const uniqueFilename = `${hash.slice(0, 2)}/${hash.slice(2, 4)}/${hash}/${hash}${ext}`;
 
     // 上传参数
     const uploadParams = {
@@ -347,17 +316,14 @@ async function uploadImageToOSS(fileBuffer, filename, mimetype) {
     };
 
     let ext = mimeToExt[mimetype] || path.extname(filename);
-    if (!ext.startsWith('.')) {
-      ext = '.' + ext;
-    }
-    if (ext === '.') {
+    // 扩展名来自 MIME 映射或原文件名，两者都自带点；没有扩展名时回退 .jpg
+    if (!ext || ext === '.') {
       ext = '.jpg';
     }
 
-    // 以内容哈希命名，重复上传同一张图会命中同一对象，天然去重
-    const hash = crypto.createHash('md5').update(fileBuffer).digest('hex');
-    const prefix = (ossConfig.imagePrefix || 'images/').replace(/^\/+|\/+$/g, '');
-    const uniqueFilename = `${prefix}/${hash.slice(0, 12)}${ext}`;
+    // 以内容 SHA-256 命名并两级分片：<h1>/<h2>/<sha256>/<sha256>.<ext>，重复上传命中同一对象
+    const hash = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+    const uniqueFilename = `${hash.slice(0, 2)}/${hash.slice(2, 4)}/${hash}/${hash}${ext}`;
 
     await client.put(uniqueFilename, fileBuffer, { mime: mimetype });
 
@@ -416,18 +382,14 @@ async function uploadVideoToR2(fileBuffer, filename, mimetype) {
 
     // 根据MIME类型获取正确的扩展名
     let ext = mimeToExt[mimetype] || path.extname(filename);
-    // 确保扩展名以.开头
-    if (!ext.startsWith('.')) {
-      ext = '.' + ext;
-    }
-    // 如果没有扩展名，使用.mp4作为默认
-    if (ext === '.') {
+    // 扩展名来自 MIME 映射或原文件名，两者都自带点；没有扩展名时回退 .mp4
+    if (!ext || ext === '.') {
       ext = '.mp4';
     }
 
-    // 生成唯一文件名
-    const hash = crypto.createHash('md5').update(fileBuffer).digest('hex');
-    const uniqueFilename = `videos/${Date.now()}_${hash}${ext}`;
+    // 以内容 SHA-256 命名并两级分片：<h1>/<h2>/<sha256>/<sha256>.<ext>，重复上传命中同一对象
+    const hash = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+    const uniqueFilename = `${hash.slice(0, 2)}/${hash.slice(2, 4)}/${hash}/${hash}${ext}`;
 
     // 上传参数
     const uploadParams = {
@@ -501,19 +463,14 @@ async function uploadVideoToOSS(fileBuffer, filename, mimetype) {
 
     // 根据MIME类型获取正确的扩展名
     let ext = mimeToExt[mimetype] || path.extname(filename);
-    // 确保扩展名以.开头
-    if (!ext.startsWith('.')) {
-      ext = '.' + ext;
-    }
-    // 如果没有扩展名，使用.mp4作为默认
-    if (ext === '.') {
+    // 扩展名来自 MIME 映射或原文件名，两者都自带点；没有扩展名时回退 .mp4
+    if (!ext || ext === '.') {
       ext = '.mp4';
     }
 
-    // 以内容哈希命名，重复上传同一个视频会命中同一对象，天然去重
-    const hash = crypto.createHash('md5').update(fileBuffer).digest('hex');
-    const prefix = (ossConfig.videoPrefix || 'videos/').replace(/^\/+|\/+$/g, '');
-    const uniqueFilename = `${prefix}/${hash.slice(0, 12)}${ext}`;
+    // 以内容 SHA-256 命名并两级分片：<h1>/<h2>/<sha256>/<sha256>.<ext>，重复上传命中同一对象
+    const hash = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+    const uniqueFilename = `${hash.slice(0, 2)}/${hash.slice(2, 4)}/${hash}/${hash}${ext}`;
 
     await client.put(uniqueFilename, fileBuffer, { mime: mimetype });
 
@@ -607,7 +564,7 @@ async function uploadImage(fileBuffer, filename, mimetype) {
  * @param {Buffer} fileBuffer - 文件缓冲区
  * @param {string} filename - 文件名
  * @param {string} mimetype - 文件MIME类型
- * @returns {Promise<{success: boolean, url?: string, filePath?: string, message?: string}>}
+ * @returns {Promise<{success: boolean, url?: string, message?: string}>}
  */
 async function uploadVideo(fileBuffer, filename, mimetype) {
   const strategy = config.upload.video.strategy;

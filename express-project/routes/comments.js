@@ -60,18 +60,25 @@ router.post('/', authenticateToken, async (req, res) => {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '评论内容或图片不能为空' });
     }
 
-    // 验证笔记是否存在
-    const [postRows] = await pool.execute('SELECT id FROM posts WHERE id = ?', [post_id.toString()]);
+    // 验证笔记是否存在且已公开：非公开笔记（草稿/待审/未过审）仅作者本人可评论
+    const [postRows] = await pool.execute('SELECT id, status, user_id FROM posts WHERE id = ?', [post_id.toString()]);
     if (postRows.length === 0) {
       return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '笔记不存在' });
     }
+    // 非公开笔记统一返回不存在，避免泄露其存在性
+    if (postRows[0].status !== 0 && postRows[0].user_id !== userId) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '笔记不存在' });
+    }
 
-    // 如果是回复评论，验证父评论存在且属于同一笔记
+    // 如果是回复评论，验证父评论存在且属于同一笔记，并确定所属根评论
+    let rootId = null;
     if (parent_id) {
-      const [parentRows] = await pool.execute('SELECT id FROM comments WHERE id = ? AND post_id = ?',[parent_id.toString(), post_id.toString()]);
+      const [parentRows] = await pool.execute('SELECT id, root_id FROM comments WHERE id = ? AND post_id = ?',[parent_id.toString(), post_id.toString()]);
       if (parentRows.length === 0) {
         return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '父评论不存在或不属于该笔记' });
       }
+      // 直接回复顶级评论时 root_id 为父评论ID，回复子评论时沿用父评论的 root_id
+      rootId = parentRows[0].root_id || parentRows[0].id;
     }
 
     // 违规词检测：命中不修改内容，仅转为待审核；白名单用户豁免
@@ -81,8 +88,8 @@ router.post('/', authenticateToken, async (req, res) => {
 
     // 插入评论
     const [result] = await pool.execute(
-      'INSERT INTO comments (post_id, user_id, content, parent_id, status) VALUES (?, ?, ?, ?, ?)',
-      [post_id.toString(), userId.toString(), sanitizedContent, parent_id ? parent_id.toString() : null, commentStatus]
+      'INSERT INTO comments (post_id, user_id, content, parent_id, root_id, status) VALUES (?, ?, ?, ?, ?, ?)',
+      [post_id.toString(), userId.toString(), sanitizedContent, parent_id ? parent_id.toString() : null, parent_id ? rootId.toString() : null, commentStatus]
     );
 
     const commentId = result.insertId;
@@ -192,7 +199,7 @@ router.post('/', authenticateToken, async (req, res) => {
   }
 });
 
-// 获取子评论列表
+// 获取根评论下的回复列表（所有层级扁平化，分页返回）
 router.get('/:id/replies', optionalAuth, async (req, res) => {
   try {
     const parentId = req.params.id;
@@ -201,15 +208,28 @@ router.get('/:id/replies', optionalAuth, async (req, res) => {
     const offset = (page - 1) * limit;
     const currentUserId = req.user ? req.user.id : null;
 
-
-    // 获取子评论：他人只看已过审，本人可看自己的待审/未过审
+    // 校验根评论所属笔记是否公开：非公开笔记仅作者本人可读取其评论
+    const [rootRows] = await pool.execute(
+      'SELECT p.status, p.user_id FROM comments c JOIN posts p ON c.post_id = p.id WHERE c.id = ?',
+      [parentId.toString()]
+    );
+    if (rootRows.length === 0) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '评论不存在' });
+    }
+    if (rootRows[0].status !== 0 && rootRows[0].user_id !== currentUserId) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ code: RESPONSE_CODES.NOT_FOUND, message: '评论不存在' });
+    }
+    // 获取根评论下的所有回复（所有层级扁平化），他人只看已过审，本人可看自己的待审/未过审
     const [rows] = await pool.execute(
-      `SELECT c.*, u.nickname, u.avatar as user_avatar, u.id as user_auto_id, u.user_id as user_display_id, u.location as user_location, u.verified
+      `SELECT c.*, u.nickname, u.avatar as user_avatar, u.id as user_auto_id, u.user_id as user_display_id, u.location as user_location, u.verified,
+              pu.nickname as reply_to_nickname
        FROM comments c
        LEFT JOIN users u ON c.user_id = u.id
-       WHERE c.parent_id = ?
+       LEFT JOIN comments pc ON c.parent_id = pc.id
+       LEFT JOIN users pu ON pc.user_id = pu.id
+       WHERE c.root_id = ?
          AND (c.status = 1 OR (c.user_id = ? AND c.status IN (0, 2)))
-       ORDER BY c.created_at ASC
+       ORDER BY c.created_at ASC, c.id ASC
        LIMIT ? OFFSET ?`,
       [parentId.toString(), currentUserId, limit.toString(), offset.toString()]
     );
@@ -252,7 +272,7 @@ router.get('/:id/replies', optionalAuth, async (req, res) => {
     // 获取总数
     const [countResult] = await pool.execute(
       `SELECT COUNT(*) as total FROM comments
-       WHERE parent_id = ?
+       WHERE root_id = ?
          AND (status = 1 OR (user_id = ? AND status IN (0, 2)))`,
       [parentId.toString(), currentUserId]
     );

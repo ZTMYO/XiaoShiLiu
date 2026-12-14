@@ -35,11 +35,7 @@ DB_PASSWORD=123456
 # ② JWT 金鑰
 JWT_SECRET=xiaoshiliu_secret_key_2025_docker
 
-# ③ 圖片對外存取地址（改用域名/伺服器 IP 時同步修改，否則圖片裂圖）
-LOCAL_BASE_URL=http://localhost:3001
-API_BASE_URL=http://localhost:3001
-
-# ④ 需要郵箱驗證時開啟並填寫 SMTP（預設關閉）
+# ③ 需要郵箱驗證時開啟並填寫 SMTP（預設關閉）
 EMAIL_ENABLED=false
 ```
 
@@ -101,12 +97,11 @@ cp .env.example .env
 npm install
 ```
 
-編輯 `.env`，以下四項必須確認：
+編輯 `.env`，以下三項必須確認：
 
 ```env
 DB_PASSWORD=123456                      # 資料庫密碼
 JWT_SECRET=xiaoshiliu_secret_key_2025   # JWT 金鑰，生產環境務必更換
-API_BASE_URL=http://localhost:3001      # 後端對外存取地址
 CORS_ORIGIN=http://localhost:5173       # 允許跨域的前端地址
 ```
 
@@ -158,14 +153,16 @@ npm run preview        # 本機預覽，預設 http://localhost:4173
 
 | 策略 | 取值 | 說明 | 需要配置的變數 |
 |---|---|---|---|
-| 本地儲存 | `local` | 存到伺服器磁碟 | `IMAGE_LOCAL_UPLOAD_DIR`、`VIDEO_LOCAL_UPLOAD_DIR` |
+| 本地儲存 | `local` | 存到伺服器磁碟，路徑為 `<LOCAL_UPLOAD_DIR>/<sha256 前2位>/<sha256 第3-4位>/<sha256>/<sha256>.<ext>`（兩級雜湊分片，避免單一目錄子目錄過多） | `LOCAL_UPLOAD_DIR` |
 | 第三方圖床 | `imagehost` | 上傳到第三方圖床（預設） | `IMAGEHOST_API_URL`、`IMAGEHOST_TIMEOUT` |
 | Cloudflare R2 | `r2` | 存到 R2 儲存桶 | `R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`R2_ENDPOINT`、`R2_BUCKET_NAME`、`R2_ACCOUNT_ID`、`R2_REGION` |
-| 阿里雲 OSS | `aliyun` | 存到 OSS 儲存桶 | `OSS_REGION`、`OSS_BUCKET_NAME`、`OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET`、`OSS_IMAGE_PREFIX` |
+| 阿里雲 OSS | `aliyun` | 存到 OSS 儲存桶 | `OSS_REGION`、`OSS_BUCKET_NAME`、`OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET` |
 
-視頻上傳策略由 `VIDEO_UPLOAD_STRATEGY` 選擇，支援 `local`、`r2` 和 `aliyun`（`aliyun` 沿用圖片的 OSS 變數，可用 `OSS_VIDEO_PREFIX` 指定視頻目錄前綴，預設 `videos/`）。檔案大小上限由 `IMAGE_MAX_SIZE`（預設 10mb）和 `VIDEO_MAX_SIZE`（預設 100mb）控制。
+視頻上傳策略由 `VIDEO_UPLOAD_STRATEGY` 選擇，支援 `local`、`r2` 和 `aliyun`（`aliyun` 沿用圖片的 OSS 變數）。雲端與本機使用同一套內容尋址佈局：`<sha256 前2位>/<sha256 第3-4位>/<sha256>/<sha256>.<ext>`。檔案大小上限由 `IMAGE_MAX_SIZE`（預設 10mb）和 `VIDEO_MAX_SIZE`（預設 100mb）控制。
 
-> 使用 `local` 策略時，圖片以 `/api/files/images/*` 相對路徑返回，由前端同域存取，無需額外設定對外地址。
+> 使用 `local` 策略時，圖片和影片都以 `/api/media/*` 相對路徑返回，由前端同域存取，無需額外設定對外地址。
+
+> ⚠️ 升級提示：舊版本存放在 `uploads/images/`、`uploads/videos/` 下的檔案不再被存取。升級後需把舊檔案按新佈局遷移，或重新上傳；舊目錄不會自動清理。
 
 ### Cloudflare R2 配置
 
@@ -182,7 +179,7 @@ npm run preview        # 本機預覽，預設 http://localhost:4173
 2. 建立 Bucket（推薦使用 `oss-cn-hongkong`，讀寫權限按需設定）
 3. 建立 RAM 子帳號並生成 AccessKey，只授予該 Bucket 的讀寫權限
 4. 將 `OSS_REGION`、`OSS_BUCKET_NAME`、`OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET` 填入 `.env`
-5. 綁定自訂域名或 CDN 後可另行設定 `OSS_PUBLIC_URL`；`OSS_IMAGE_PREFIX` 用於按環境或用途隔離圖片，預設 `images/`
+5. 綁定自訂域名或 CDN 後可另行設定 `OSS_PUBLIC_URL`。物件 key 與本機佈局一致（`<h1>/<h2>/<sha256>/<sha256>.<ext>`），圖片與視頻不再分目錄；如需按環境隔離，請使用獨立的 Bucket
 
 ### 郵件功能配置
 
@@ -247,18 +244,10 @@ location /api {
 CORS_ORIGIN=https://yourdomain.com
 ```
 
-使用本地儲存圖片時，務必把對外存取地址改成真實域名：
-
-```env
-LOCAL_BASE_URL=https://yourdomain.com
-API_BASE_URL=https://yourdomain.com
-```
-
 **傳統部署**：需要分別修改兩份 `.env`（前端改完需重新執行 `npm run build`）：
 
 ```env
 # express-project/.env
-API_BASE_URL=https://yourdomain.com
 CORS_ORIGIN=https://yourdomain.com
 
 # vue3-project/.env

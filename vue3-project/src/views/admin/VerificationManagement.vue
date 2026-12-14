@@ -1,65 +1,11 @@
 <template>
-  <CrudTable title="认证管理" entity-name="认证申请" api-endpoint="/admin/audit" :columns="columns" :form-fields="formFields"
-    :search-fields="searchFields" :custom-actions="customActions" @custom-action="handleCustomAction" />
-
-  <!-- 消息提示 -->
-  <MessageToast v-if="showToast" :message="toastMessage" :type="toastType" @close="handleToastClose" />
-
-  <!-- 删除确认弹窗 -->
-  <ConfirmDialog v-model:visible="showDeleteModal" title="确认删除"
-    :message="`确定要删除用户《${selectedItem?.nickname || selectedItem?.user_id}》的认证申请吗？此操作不可撤销。`" type="warning"
-    confirm-text="删除" cancel-text="取消" @confirm="handleConfirmDelete" @cancel="showDeleteModal = false" />
+  <CrudTable title="认证管理" entity-name="认证申请" api-endpoint="/admin/verification-audit" :columns="columns"
+    :form-fields="formFields" :search-fields="searchFields" />
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import CrudTable from './components/CrudTable.vue'
-import MessageToast from '@/components/MessageToast.vue'
-import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import { adminApi } from '@/api/index.js'
-
-// 声明组件事件
-const emit = defineEmits(['closeFilter'])
-
-// 消息提示状态
-const showToast = ref(false)
-const toastMessage = ref('')
-const toastType = ref('success')
-
-// 删除确认弹窗状态
-const showDeleteModal = ref(false)
-const selectedItem = ref(null)
-
-// 消息提示方法
-const showMessage = (message, type = 'success') => {
-  toastMessage.value = message
-  toastType.value = type
-  showToast.value = true
-}
-
-const handleToastClose = () => {
-  showToast.value = false
-}
-
-// 处理删除确认
-const handleConfirmDelete = async () => {
-  try {
-    const result = await adminApi.deleteAudit(selectedItem.value.id)
-    if (result.success) {
-      showMessage('删除成功')
-      // 刷新页面数据
-      location.reload()
-    } else {
-      showMessage('删除失败: ' + result.message, 'error')
-    }
-  } catch (error) {
-    console.error('删除失败:', error)
-    showMessage('删除失败', 'error')
-  } finally {
-    showDeleteModal.value = false
-    selectedItem.value = null
-  }
-}
 
 // 表格列定义
 const columns = [
@@ -195,47 +141,6 @@ const searchFields = [
     ]
   }
 ]
-
-// 自定义操作按钮
-const customActions = [
-  { key: 'approve', icon: 'passed', title: '审核通过', class: 'btn-success' },
-  { key: 'reject', icon: 'unpassed', title: '拒绝申请', class: 'btn-danger' },
-  { key: 'delete', icon: 'delete', title: '删除', class: 'btn-outline' }
-]
-
-// 处理自定义操作
-const handleCustomAction = async ({ action, item }) => {
-  try {
-    if (action === 'approve') {
-      // 审核通过
-      const result = await adminApi.approveAudit(item.id)
-      if (result.success) {
-        showMessage('审核通过成功')
-        // 刷新页面数据
-        location.reload()
-      } else {
-        showMessage('审核通过失败: ' + result.message, 'error')
-      }
-    } else if (action === 'reject') {
-      // 拒绝申请
-      const result = await adminApi.rejectAudit(item.id)
-      if (result.success) {
-        showMessage('拒绝申请成功')
-        // 刷新页面数据
-        location.reload()
-      } else {
-        showMessage('拒绝申请失败: ' + result.message, 'error')
-      }
-    } else if (action === 'delete') {
-      // 显示删除确认弹窗
-      selectedItem.value = item
-      showDeleteModal.value = true
-    }
-  } catch (error) {
-    console.error('操作失败:', error)
-    showMessage('操作失败', 'error')
-  }
-}
 </script>
 
 <style scoped>

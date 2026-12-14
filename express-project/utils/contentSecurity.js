@@ -114,37 +114,18 @@ const sanitizeContent = (content) => {
     return placeholder
   })
 
-  // 4. 保护安全的<img>标签（允许http/https协议和本地相对路径）
-  const imgTags = []
-  processedContent = processedContent.replace(/<img[^>]*src="([^"]*)"[^>]*>/gi, (match, src) => {
-    if (/\son\w+\s*=/i.test(match) || /javascript\s*:/i.test(match)) {
-      return match
-    }
-
-    // 验证URL是否安全：允许http/https绝对路径和/api/开头的相对路径
-    if (src && (src.startsWith('http://') || src.startsWith('https://') || src.startsWith('/api/'))) {
-      const placeholder = `__IMG_TAG_${imgTags.length}__`
-      const escapedSrc = src.replace(/"/g, '&quot;').replace(/'/g, '&#39;')
-      imgTags.push(`<img src="${escapedSrc}" alt="图片" class="comment-image" />`)
-      return placeholder
-    }
-    return match
-  })
-
-  // 5. 转义所有剩余的HTML标签
+  // 4. 转义所有剩余的HTML标签
+  //    正文不再承载图片：评论/笔记图片统一走 comment_images / post_images 独立表，
+  //    官方前端不会生成 <img>，这里不再为图片标签开白名单。
   processedContent = escapeHtml(processedContent)
 
-  // 6. 恢复被保护的内容
+  // 5. 恢复被保护的内容
   brTags.forEach((tag, index) => {
     processedContent = processedContent.replace(`__BR_TAG_${index}__`, tag)
   })
 
   lineBreaks.forEach((tag, index) => {
     processedContent = processedContent.replace(`__LINE_BREAK_${index}__`, tag)
-  })
-
-  imgTags.forEach((tag, index) => {
-    processedContent = processedContent.replace(`__IMG_TAG_${index}__`, tag)
   })
 
   mentionLinks.forEach((link, index) => {

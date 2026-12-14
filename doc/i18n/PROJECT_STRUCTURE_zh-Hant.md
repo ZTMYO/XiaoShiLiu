@@ -86,7 +86,7 @@ express-project/
 | `upload.js` | `/api/upload` | 圖片與影片上傳 |
 | `stats.js` | `/api/stats` | 平台資料統計 |
 | `categories.js` | `/api/categories` | 分類查詢 |
-| `files.js` | `/api/files` | 檔案存取 |
+| `media.js` | `/api/media` | 媒體存取（圖片/影片） |
 | `admin.js` | `/api/admin` | 後台管理（使用者、內容、會話、管理員等） |
 | `docs.js` | `/api/system` | 站點文檔的 Markdown 原文 |
 
@@ -152,7 +152,7 @@ express-project/
 | `admin/SessionManagement.vue` | `/admin/sessions` | 使用者會話管理 |
 | `admin/AdminSessionManagement.vue` | `/admin/admin-sessions` | 管理員會話管理 |
 | `admin/AdminManagement.vue` | `/admin/admins` | 管理員管理 |
-| `admin/AuditManagement.vue` | `/admin/audit` | 認證審核 |
+| `admin/AuditManagement.vue` | `/admin/verification-audit` | 認證審核 |
 
 ## 請求生命週期
 

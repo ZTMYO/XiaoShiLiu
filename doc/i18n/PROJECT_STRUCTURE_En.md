@@ -86,7 +86,7 @@ express-project/
 | `upload.js` | `/api/upload` | Image and video upload |
 | `stats.js` | `/api/stats` | Platform statistics |
 | `categories.js` | `/api/categories` | Category query |
-| `files.js` | `/api/files` | File access |
+| `media.js` | `/api/media` | Media access (images/videos) |
 | `admin.js` | `/api/admin` | Admin back office (users, content, sessions, admins) |
 | `docs.js` | `/api/system` | Markdown source of the site documentation |
 
@@ -152,7 +152,7 @@ In addition, the `GET /api/health` health check is defined directly in `app.js` 
 | `admin/SessionManagement.vue` | `/admin/sessions` | User session management |
 | `admin/AdminSessionManagement.vue` | `/admin/admin-sessions` | Admin session management |
 | `admin/AdminManagement.vue` | `/admin/admins` | Admin management |
-| `admin/AuditManagement.vue` | `/admin/audit` | Verification review |
+| `admin/AuditManagement.vue` | `/admin/verification-audit` | Verification review |
 
 ## Request Lifecycle
 

@@ -716,12 +716,16 @@ class DataGenerator {
 
       const existingCommentsForPost = commentsByPost[postId];
       let parentId = null;
+      let rootId = null;
 
       // 30%的概率生成回复评论，且该笔记下必须已有评论
       if (existingCommentsForPost.length > 0 && Math.random() > 0.7) {
         // 随机选择该笔记下的一个已存在评论作为父评论
         const randomIndex = Math.floor(Math.random() * existingCommentsForPost.length);
-        parentId = existingCommentsForPost[randomIndex].id;
+        const parentComment = existingCommentsForPost[randomIndex];
+        parentId = parentComment.id;
+        // 父评论可能是回复，root_id 统一指向所属顶级评论
+        rootId = parentComment.root_id || parentComment.id;
       }
 
       let content;
@@ -747,6 +751,7 @@ class DataGenerator {
         post_id: postId,
         user_id: Math.floor(Math.random() * userCount) + 1,
         parent_id: parentId,
+        root_id: rootId,
         content: content,
         like_count: Math.floor(Math.random() * 20)
       };
@@ -912,8 +917,8 @@ class DataGenerator {
       for (let i = 0; i < comments.length; i++) {
         const comment = comments[i];
         const result = await connection.execute(
-          'INSERT INTO comments (post_id, user_id, parent_id, content, like_count) VALUES (?, ?, ?, ?, ?)',
-          [comment.post_id, comment.user_id, comment.parent_id, comment.content, comment.like_count]
+          'INSERT INTO comments (post_id, user_id, parent_id, root_id, content, like_count) VALUES (?, ?, ?, ?, ?, ?)',
+          [comment.post_id, comment.user_id, comment.parent_id, comment.root_id, comment.content, comment.like_count]
         );
 
         // 存储插入后的评论ID

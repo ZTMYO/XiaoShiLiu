@@ -242,7 +242,6 @@ router.post('/video', authenticateToken, requireFeature('userUpload'), requireFe
         originalname: videoFile.originalname,
         size: videoFile.size,
         url: uploadResult.url,
-        filePath: uploadResult.filePath,
         coverUrl: coverUrl
       }
     });

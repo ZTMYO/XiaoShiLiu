@@ -182,17 +182,18 @@ Database name `xiaoshiliu`, 22 tables in total, covering users, content, social 
 | post_id | BIGINT | Post ID, foreign key to posts |
 | user_id | BIGINT | Commenter user ID, foreign key to users |
 | parent_id | BIGINT | Parent comment ID, used for replies, nullable |
+| root_id | BIGINT | Root comment ID, NULL for top-level comments; replies point to their top-level comment (used to page flattened replies of a root comment) |
 | content | TEXT | Comment content |
 | like_count | INT | Like count, default 0 |
 | is_pinned | TINYINT(1) | Pinned flag: 0-no, 1-yes, default 0 |
 | status | TINYINT(1) | Comment status: 0-pending review, 1-visible, 2-rejected, default 1 |
 | created_at | TIMESTAMP | Comment time |
 
-**Indexes:** `PRIMARY KEY(id)`, `KEY idx_post_id(post_id)`, `KEY idx_user_id(user_id)`, `KEY idx_parent_id(parent_id)`, `KEY idx_status(status)`, `KEY idx_created_at(created_at)`
+**Indexes:** `PRIMARY KEY(id)`, `KEY idx_post_id(post_id)`, `KEY idx_user_id(user_id)`, `KEY idx_parent_id(parent_id)`, `KEY idx_root_id(root_id)`, `KEY idx_status(status)`, `KEY idx_created_at(created_at)`
 
 **Foreign keys:** `post_id` → `posts(id)` ON DELETE CASCADE; `user_id` → `users(id)` ON DELETE CASCADE; `parent_id` → `comments(id)` ON DELETE CASCADE
 
-**Notes:** Only `status=1` is visible to everyone; `status=0/2` is visible to the author only (the list queries in `posts.js` / `comments.js` allow the author by `user_id`). Comments with `status=2` have their content replaced with "违规评论". `posts.comment_count` only counts comments with `status=1`.
+**Notes:** Only `status=1` is visible to everyone; `status=0/2` is visible to the author only (the list queries in `posts.js` / `comments.js` allow the author by `user_id`). Comments with `status=2` have their content replaced with "违规评论". `posts.comment_count` only counts comments with `status=1`. Replies are flattened and paged by `root_id`: top-level comments have `root_id` NULL, while replies point to their top-level comment ID, so all reply levels are fetched in one paginated query.
 
 ## 13. Notifications Table (notifications)
 

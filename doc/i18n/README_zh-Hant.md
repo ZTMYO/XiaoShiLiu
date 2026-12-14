@@ -174,12 +174,11 @@
 
 ### 1. 環境配置
 
-前後端各有一份 `.env`，從對應目錄的 `.env.example` 複製。後端 `express-project/.env` 至少確認以下四項：
+前後端各有一份 `.env`，從對應目錄的 `.env.example` 複製。後端 `express-project/.env` 至少確認以下三項：
 
 ```env
 DB_PASSWORD=123456                      # 資料庫密碼
 JWT_SECRET=xiaoshiliu_secret_key_2025   # JWT 金鑰，生產環境務必更換
-API_BASE_URL=http://localhost:3001      # 後端對外存取地址
 CORS_ORIGIN=http://localhost:5173       # 允許跨域的前端地址
 ```
 

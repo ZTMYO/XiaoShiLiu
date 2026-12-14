@@ -57,7 +57,6 @@ export function useAdminContentPreview() {
     parent_id: row.parent_id,
     replyTo: isReply ? (parentRow?.nickname || '未知用户') : undefined,
     replies: [],
-    reply_count: isReply ? 0 : 1,
     isReply
   })
 

@@ -1,24 +1,34 @@
-const fs = require('fs').promises;
+const fs = require('fs');
 const path = require('path');
 const config = require('../config/config');
-const { HTTP_STATUS } = require('../constants');
 
-const IMAGE_MIME_TYPES = {
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.png': 'image/png',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp'
-};
+// 内容寻址布局：<uploadDir>/<hash 前 2 位>/<hash 第 3-4 位>/<hash>/<hash>.<ext>
+const HASH_PATTERN = /^[a-f0-9]{64}$/;
+const EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.mp4', '.avi', '.mov', '.wmv', '.flv', '.webm'];
 
-const VIDEO_MIME_TYPES = {
-  '.mp4': 'video/mp4',
-  '.avi': 'video/avi',
-  '.mov': 'video/quicktime',
-  '.wmv': 'video/x-ms-wmv',
-  '.flv': 'video/x-flv',
-  '.webm': 'video/webm'
-};
+/** 哈希对应的本地存储目录 */
+function getMediaDir(hash) {
+  const root = path.resolve(process.cwd(), config.upload.local.uploadDir);
+  return path.join(root, hash.slice(0, 2), hash.slice(2, 4), hash);
+}
+
+/** 哈希对应的本地媒体文件路径；哈希非法或文件不存在时返回 null */
+async function resolveMediaFile(hash) {
+  if (typeof hash !== 'string' || !HASH_PATTERN.test(hash)) return null;
+
+  const dir = getMediaDir(hash);
+  // 目录只列一次，避免逐扩展名 existsSync；异步读取，避免媒体请求（含视频 Range 拖动）阻塞事件循环
+  let entries;
+  try {
+    entries = await fs.promises.readdir(dir);
+  } catch {
+    return null;
+  }
+
+  // 同一份内容可能以多个白名单扩展名落盘，按 EXTENSIONS 顺序取第一个
+  const ext = EXTENSIONS.find(ext => entries.includes(`${hash}${ext}`));
+  return ext ? path.join(dir, `${hash}${ext}`) : null;
+}
 
 function parseSize(sizeStr) {
   const units = { b: 1, kb: 1024, mb: 1024 * 1024, gb: 1024 * 1024 * 1024 };
@@ -29,115 +39,8 @@ function parseSize(sizeStr) {
   return Math.floor(value * (units[unit] || 1));
 }
 
-function validateFilename(filename) {
-  return /^[a-zA-Z0-9_.-]+$/.test(filename);
-}
-
-function getFileExt(filename) {
-  return path.extname(filename).toLowerCase();
-}
-
-async function getFileStat(filePath) {
-  try {
-    return await fs.stat(filePath);
-  } catch {
-    return null;
-  }
-}
-
-async function validateImageFile(filename) {
-  if (!validateFilename(filename)) {
-    return { valid: false, statusCode: HTTP_STATUS.BAD_REQUEST };
-  }
-
-  const ext = getFileExt(filename);
-  if (!IMAGE_MIME_TYPES[ext]) {
-    return { valid: false, statusCode: HTTP_STATUS.BAD_REQUEST };
-  }
-
-  const uploadDir = config.upload.image.local.uploadDir;
-  const filePath = path.join(process.cwd(), uploadDir, filename);
-
-  // 路径遍历检查：确保解析后的路径仍在上传目录内
-  const resolvedPath = path.resolve(filePath);
-  const resolvedUploadDir = path.resolve(process.cwd(), uploadDir);
-  if (!resolvedPath.startsWith(resolvedUploadDir)) {
-    return { valid: false, statusCode: HTTP_STATUS.BAD_REQUEST };
-  }
-
-  // 合并文件检查：一次磁盘操作获取文件信息
-  const stat = await getFileStat(filePath);
-  if (!stat) {
-    return { valid: false, statusCode: HTTP_STATUS.NOT_FOUND };
-  }
-
-  if (!stat.isFile()) {
-    return { valid: false, statusCode: HTTP_STATUS.BAD_REQUEST };
-  }
-
-  const maxSize = parseSize(config.upload.image.maxSize);
-  if (maxSize && stat.size > maxSize) {
-    return { valid: false, statusCode: HTTP_STATUS.BAD_REQUEST };
-  }
-
-  return {
-    valid: true,
-    filePath,
-    fileSize: stat.size,
-    contentType: IMAGE_MIME_TYPES[ext]
-  };
-}
-
-async function validateVideoFile(filename) {
-  if (!validateFilename(filename)) {
-    return { valid: false, statusCode: HTTP_STATUS.BAD_REQUEST };
-  }
-
-  const ext = getFileExt(filename);
-  if (!VIDEO_MIME_TYPES[ext]) {
-    return { valid: false, statusCode: HTTP_STATUS.BAD_REQUEST };
-  }
-
-  const uploadDir = config.upload.video.local.uploadDir;
-  const filePath = path.join(process.cwd(), uploadDir, filename);
-
-  // 路径遍历检查：确保解析后的路径仍在上传目录内
-  const resolvedPath = path.resolve(filePath);
-  const resolvedUploadDir = path.resolve(process.cwd(), uploadDir);
-  if (!resolvedPath.startsWith(resolvedUploadDir)) {
-    return { valid: false, statusCode: HTTP_STATUS.BAD_REQUEST };
-  }
-
-  // 合并文件检查：一次磁盘操作获取文件信息
-  const stat = await getFileStat(filePath);
-  if (!stat) {
-    return { valid: false, statusCode: HTTP_STATUS.NOT_FOUND };
-  }
-
-  if (!stat.isFile()) {
-    return { valid: false, statusCode: HTTP_STATUS.BAD_REQUEST };
-  }
-
-  const maxSize = parseSize(config.upload.video.maxSize);
-  if (maxSize && stat.size > maxSize) {
-    return { valid: false, statusCode: HTTP_STATUS.BAD_REQUEST };
-  }
-
-  return {
-    valid: true,
-    filePath,
-    fileSize: stat.size,
-    contentType: VIDEO_MIME_TYPES[ext]
-  };
-}
-
 module.exports = {
-  validateImageFile,
-  validateVideoFile,
-  getFileStat,
-  parseSize,
-  validateFilename,
-  getFileExt,
-  IMAGE_MIME_TYPES,
-  VIDEO_MIME_TYPES
+  getMediaDir,
+  resolveMediaFile,
+  parseSize
 };
