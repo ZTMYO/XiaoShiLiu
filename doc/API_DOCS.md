@@ -3929,14 +3929,53 @@ Content-Type: application/json
 |------|------|------|------|
 | features.rag | boolean | 否 | RAG 总开关 |
 | features.semanticSearch | boolean | 否 | 混合检索开关 |
-| features.qa | boolean | 否 | 检索问答开关（待业务接入） |
-| features.semanticModeration | boolean | 否 | 语义审核开关（待业务接入） |
-| features.aiContent | boolean | 否 | AI 辅助创作开关（待业务接入） |
+| features.qa | boolean | 否 | 检索问答开关（未实现，预留） |
+| features.semanticModeration | boolean | 否 | AI 辅助审核开关；已接入手动 AI 评估和举报预审，不自动处置 |
+| features.aiContent | boolean | 否 | AI 辅助创作开关（未接入，预留） |
 | rag.serviceUrl | string | 否 | RAG 服务地址，必须为 http/https |
 | rag.timeoutMs | int | 否 | 1000–60000 毫秒 |
 | rag.topK | int | 否 | 1–50 |
+| auditRules | string | 否 | 站点补充审核规则，最长 1000 字；写入 AI 审核提示词 |
 
-保存后写入 `system_settings` 并立即更新运行配置，不需要重启；`.env` 只在没有数据库配置时作为默认值。API Key 不通过该接口读写。每次语义检索会写入 `ai_usage_logs`，本接口返回的统计会随之更新。
+保存后写入 `system_settings` 并立即更新运行配置，不需要重启；`.env` 只在没有数据库配置时作为默认值。API Key 不通过该接口读写。每次语义检索或 AI 审核会写入 `ai_usage_logs`，本接口返回的统计会随之更新；`GET` 响应额外返回 `auditRules`、RAG 服务健康状态和各任务队列汇总。
+
+#### 17.5 AI 审核评估
+**接口地址**: `POST /api/admin/ai/audit`
+**需要认证**: 是（管理员）
+
+对一条笔记或评论按需执行 AI 审核评估。举报预审由后台在举报创建后自动触发，不需要调用本接口。
+
+**请求参数**:
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| target_type | int | 是 | 目标类型：1-笔记，2-评论 |
+| target_id | int | 是 | 笔记或评论 ID |
+| report_id | int | 否 | 关联举报 ID；传入时会校验举报与目标是否匹配，并按举报理由复核 |
+
+**响应示例**:
+```json
+{
+  "code": 200,
+  "message": "AI 评估完成",
+  "data": {
+    "id": 12,
+    "verdict": "clean",
+    "risk": "low",
+    "category": "其他",
+    "confidence": 0.95,
+    "reason": "内容为日常分享，未发现违规信息。",
+    "evidence": [],
+    "suggestion": "pass",
+    "model": "deepseek-v4.1-flash"
+  }
+}
+```
+
+**说明**：
+- 每次评估追加一条 `ai_audit_logs`，并把最近结果摘要回填到 `posts` / `comments` / `reports` 的 `ai_*` 字段
+- `verdict` 为 `violation` / `clean` / `uncertain`，`risk` 为 `high` / `medium` / `low`；不确定时返回 `uncertain`，不会自动放行或处置
+- AI 结果只作参考，内容状态和举报结论仍由管理员在审核页确认
+- 未开启 `features.semanticModeration` 时返回 400
 
 ### 管理员接口使用示例
 

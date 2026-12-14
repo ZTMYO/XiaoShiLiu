@@ -98,6 +98,11 @@ In addition, the `GET /api/health` health check is defined directly in `app.js` 
 |------|----------|
 | `init-database.js` | Create the database and tables |
 | `init-database.sql` | SQL version of the schema, runnable in a MySQL client |
+| `migrate-image-description.js` | Add image-description fields, job table, and usage-log field to an existing database |
+| `migrate-comment-root-id.js` | Add and backfill comment `root_id` on an existing database |
+| `migrate-comment-images.js` | Move legacy `<img>` images in comment content into `comment_images`; preview by default, `--apply` to execute |
+| `migrate-ai-audit.js` | Add AI audit summary fields, report `ai_status`, and `ai_audit_logs` |
+| `migrate-media-urls.js` | Migrate legacy media URLs to `/api/media/:hash`; preview by default, `--apply` to execute |
 | `generate-data.js` | Generate test data for development |
 | `update-sample-images.js` | Batch update sample image links |
 | `local-sensitive-word-check.js` | Scan posts and comments for sensitive words |

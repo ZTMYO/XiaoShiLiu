@@ -2,12 +2,12 @@
 
 ## Overview
 
-Database name `xiaoshiliu`, 22 tables in total, covering users, content, social interactions, and audit management. Table order and numbering match [`init-database.sql`](../../express-project/scripts/init-database.sql); change the SQL first, then sync this document.
+Database name `xiaoshiliu`, 25 tables in total, covering users, content, social interactions, audit management, AI assistance, and index jobs. Table order and numbering match [`init-database.sql`](../../express-project/scripts/init-database.sql); change the SQL first, then sync this document.
 
 - Character set: `utf8mb4`
 - Collation: `utf8mb4_unicode_ci`
 - Storage engine: `InnoDB`
-- Update time: 2026-11-27
+- Update time: 2026-12-14
 
 ## 1. Users Table (users)
 
@@ -79,6 +79,13 @@ Database name `xiaoshiliu`, 22 tables in total, covering users, content, social 
 | created_at | TIMESTAMP | Publish time |
 | updated_at | TIMESTAMP | Update time, auto-updated |
 | status | TINYINT(1) | Post status: 0-published (approved), 1-draft, 2-pending review, 3-rejected, default 2 |
+| ai_verdict | VARCHAR(16) | AI audit verdict: violation/clean/uncertain, nullable |
+| ai_risk | VARCHAR(16) | AI risk level: high/medium/low, nullable |
+| ai_confidence | DECIMAL(4,3) | AI confidence, nullable |
+| ai_reason | VARCHAR(500) | AI reason, nullable |
+| ai_evidence | JSON | AI evidence snippets, nullable |
+| ai_model | VARCHAR(64) | Model used for evaluation, nullable |
+| ai_reviewed_at | TIMESTAMP | AI evaluation time, nullable |
 
 **Indexes:** `PRIMARY KEY(id)`, `KEY idx_user_id(user_id)`, `KEY idx_category_id(category_id)`, `KEY idx_created_at(created_at)`, `KEY idx_like_count(like_count)`, `KEY idx_category_id_created_at(category_id, created_at)`, `KEY idx_status_created(status, created_at)`, `KEY idx_updated_at(updated_at)`
 
@@ -92,8 +99,14 @@ Database name `xiaoshiliu`, 22 tables in total, covering users, content, social 
 | post_id | BIGINT | Post ID, foreign key to posts |
 | image_url | VARCHAR(500) | Image URL |
 | description | VARCHAR(500) | Image description, nullable |
+| idx | INT | Image index within the post, starting from 0 |
+| description_status | TINYINT(1) | 0=not generated, 1=pending, 2=done, 3=failed, default 0 |
+| description_model | VARCHAR(64) | Model that generated the description, nullable |
+| description_prompt_version | VARCHAR(16) | Prompt version, nullable |
+| description_updated_at | TIMESTAMP | Description update time, nullable |
+| description_meta | JSON | Structured generation metadata, nullable |
 
-**Indexes:** `PRIMARY KEY(id)`, `KEY idx_post_id(post_id)`
+**Indexes:** `PRIMARY KEY(id)`, `UNIQUE KEY uk_post_idx(post_id, idx)`, `KEY idx_post_id(post_id)`
 
 **Foreign keys:** `post_id` → `posts(id)` ON DELETE CASCADE
 
@@ -187,6 +200,13 @@ Database name `xiaoshiliu`, 22 tables in total, covering users, content, social 
 | like_count | INT | Like count, default 0 |
 | is_pinned | TINYINT(1) | Pinned flag: 0-no, 1-yes, default 0 |
 | status | TINYINT(1) | Comment status: 0-pending review, 1-visible, 2-rejected, default 1 |
+| ai_verdict | VARCHAR(16) | AI audit verdict: violation/clean/uncertain, nullable |
+| ai_risk | VARCHAR(16) | AI risk level: high/medium/low, nullable |
+| ai_confidence | DECIMAL(4,3) | AI confidence, nullable |
+| ai_reason | VARCHAR(500) | AI reason, nullable |
+| ai_evidence | JSON | AI evidence snippets, nullable |
+| ai_model | VARCHAR(64) | Model used for evaluation, nullable |
+| ai_reviewed_at | TIMESTAMP | AI evaluation time, nullable |
 | created_at | TIMESTAMP | Comment time |
 
 **Indexes:** `PRIMARY KEY(id)`, `KEY idx_post_id(post_id)`, `KEY idx_user_id(user_id)`, `KEY idx_parent_id(parent_id)`, `KEY idx_root_id(root_id)`, `KEY idx_status(status)`, `KEY idx_created_at(created_at)`
@@ -320,14 +340,36 @@ Database name `xiaoshiliu`, 22 tables in total, covering users, content, social 
 | handle_note | VARCHAR(255) | Admin handling note, nullable |
 | created_at | TIMESTAMP | Creation time |
 | handled_at | TIMESTAMP | Handling time, nullable |
+| ai_verdict | VARCHAR(16) | AI verdict: violation/clean/uncertain, nullable |
+| ai_risk | VARCHAR(16) | AI risk level: high/medium/low, nullable |
+| ai_confidence | DECIMAL(4,3) | AI confidence, nullable |
+| ai_reason | VARCHAR(500) | AI reason, nullable |
+| ai_evidence | JSON | AI evidence snippets, nullable |
+| ai_model | VARCHAR(64) | Model used for evaluation, nullable |
+| ai_reviewed_at | TIMESTAMP | AI evaluation time, nullable |
+| ai_status | TINYINT(1) | 0=not evaluated, 1=running, 2=done, 3=failed, default 0 |
 
 **Indexes:** `PRIMARY KEY(id)`, `UNIQUE KEY uk_report_power(reporter_id, target_type, target_id, content_hash)`, `KEY idx_status(status)`, `KEY idx_created_at(created_at)`
 
 **Foreign keys:** `reporter_id` → `users(id)` ON DELETE CASCADE
 
-**Note:** A user can only report the same content once (deduplicated by content_hash). When a report is confirmed as a violation, the target is moved into the audit queue: posts set to `posts.status=2`, comments set to `comments.status=0`, and a record with `type=3/4`, `source=2` is written to the audit table.
+**Note:** A user can only report the same content once (deduplicated by content_hash). When a report is confirmed as a violation, the target is moved into the audit queue: posts set to `posts.status=2`, comments set to `comments.status=0`, and a record with `type=3/4`, `source=2` is written to the audit table. After a report is created, an AI precheck runs asynchronously and writes its result back to the `ai_*` fields; `ai_status` tracks progress. AI output is advisory only and never triggers automatic enforcement.
 
-## 20. RAG Index Job Table (post_index_jobs)
+## 20. Comment Images Table (comment_images)
+
+| Field | Type | Description |
+|-------|------|-------------|
+| id | BIGINT | Primary key, auto-increment |
+| comment_id | BIGINT | Comment ID, foreign key to comments |
+| image_url | VARCHAR(500) | Image URL |
+
+**Indexes:** `PRIMARY KEY(id)`, `KEY idx_comment_id(comment_id)`
+
+**Foreign keys:** `comment_id` → `comments(id)` ON DELETE CASCADE
+
+**Note:** Stores images attached to comments, mirroring `post_images`. Images are written when a comment is created with an `images` URL array; list/detail queries batch-load them into an `images` array. Deleting a comment cascades to its images.
+
+## 21. RAG Index Job Table (post_index_jobs)
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -346,16 +388,17 @@ Database name `xiaoshiliu`, 22 tables in total, covering users, content, social 
 
 **Note:** One row per post. Publish/edit/delete triggers an upsert. No foreign key: if the post is hard-deleted, the worker still needs the job to remove the index entry. Vectors live in LanceDB, not MySQL.
 
-## 21. AI Usage Log Table (ai_usage_logs)
+## 22. AI Usage Log Table (ai_usage_logs)
 
 | Field | Type | Description |
 |-------|------|-------------|
 | id | BIGINT | Primary key, auto-increment |
-| task_type | VARCHAR(32) | content/audit/search/qa |
+| task_type | VARCHAR(32) | content/audit/search/qa/describe |
 | provider | VARCHAR(32) | Provider identifier, nullable |
 | model | VARCHAR(64) | Model name, nullable |
 | user_id | BIGINT | Triggering user, nullable |
 | post_id | BIGINT | Related post, nullable |
+| image_id | BIGINT | Related image, nullable |
 | audit_id | BIGINT | Related audit row, nullable |
 | status | TINYINT(1) | 0=ok, 1=error, 2=refused |
 | input_tokens | INT | Input tokens, default 0 |
@@ -365,11 +408,11 @@ Database name `xiaoshiliu`, 22 tables in total, covering users, content, social 
 | error_code | VARCHAR(64) | Error/refusal code, nullable |
 | created_at | TIMESTAMP | Creation time |
 
-**Indexes:** `PRIMARY KEY(id)`, `KEY idx_task_created(task_type, created_at)`, `KEY idx_user_created(user_id, created_at)`, `KEY idx_audit(audit_id)`
+**Indexes:** `PRIMARY KEY(id)`, `KEY idx_task_created(task_type, created_at)`, `KEY idx_user_created(user_id, created_at)`, `KEY idx_image(image_id)`, `KEY idx_audit(audit_id)`
 
-**Note:** Does not store raw prompts or user-private content. Empty while AI is disabled. AI audit evidence will use a separate `ai_audit_logs` table in a later batch.
+**Note:** Does not store raw prompts or user-private content. Empty while AI is disabled. Per-evaluation AI audit records and evidence are stored in `ai_audit_logs` (section 25); `audit_id` can link to the corresponding audit row.
 
-## 22. System Settings Table (system_settings)
+## 23. System Settings Table (system_settings)
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -381,3 +424,52 @@ Database name `xiaoshiliu`, 22 tables in total, covering users, content, social 
 **Indexes:** `PRIMARY KEY(setting_key)`
 
 **Note:** Stores feature flags and RAG service parameters (`feature_*`, `rag_*`) edited from the admin AI page. Application startup merges these values over `.env` defaults; saved changes take effect immediately without a restart. **API keys are never stored here**; they remain in `rag-service/.env`.
+
+## 24. Image Description Job Table (image_description_jobs)
+
+| Field | Type | Description |
+|-------|------|-------------|
+| id | BIGINT | Primary key, auto-increment |
+| image_id | BIGINT | Image ID, unique |
+| post_id | BIGINT | Post ID |
+| status | TINYINT(1) | 0=pending, 1=running, 2=done, 3=failed, default 0 |
+| attempts | INT | Attempt count, default 0 |
+| next_run_at | DATETIME | Next eligible run time |
+| image_hash | CHAR(64) | Image URL digest, nullable |
+| last_error | VARCHAR(500) | Last error, nullable |
+| created_at | TIMESTAMP | Creation time |
+| updated_at | TIMESTAMP | Update time, auto-updated |
+
+**Indexes:** `PRIMARY KEY(id)`, `UNIQUE KEY uk_image(image_id)`, `KEY idx_status_next(status, next_run_at)`
+
+**Note:** One row per image. Publish/edit only enqueues new or replaced images; images that already have a description (including text-only placeholders) are skipped. Failed jobs back off exponentially; after the retry limit they are set to `status=3` and `post_images.description_status=3`, without writing an empty description.
+
+## 25. AI Audit Log Table (ai_audit_logs)
+
+| Field | Type | Description |
+|-------|------|-------------|
+| id | BIGINT | Primary key, auto-increment |
+| target_type | TINYINT(1) | Target type: 1-post, 2-comment |
+| target_id | BIGINT | Target ID |
+| report_id | BIGINT | Related report ID, nullable |
+| source | VARCHAR(16) | Trigger source: manual-on-demand evaluation by an admin, report-automatic precheck after a report is created |
+| verdict | VARCHAR(16) | Verdict: violation/clean/uncertain |
+| risk | VARCHAR(16) | Risk level: high/medium/low, nullable |
+| category | VARCHAR(32) | Violation category, nullable |
+| confidence | DECIMAL(4,3) | Confidence, nullable |
+| reason | VARCHAR(500) | Reason, nullable |
+| evidence | JSON | Evidence snippets, nullable |
+| model | VARCHAR(64) | Model used for evaluation, nullable |
+| prompt_version | VARCHAR(16) | Prompt version, nullable |
+| rules_hash | VARCHAR(16) | Digest of site-specific rules, nullable |
+| input_tokens | INT | Input tokens, default 0 |
+| output_tokens | INT | Output tokens, default 0 |
+| cost | DECIMAL(12,6) | Estimated cost, default 0 |
+| latency_ms | INT | Latency in milliseconds, default 0 |
+| status | TINYINT(1) | 0=success, 1=failure, default 0 |
+| error_code | VARCHAR(64) | Error/refusal code, nullable |
+| created_at | TIMESTAMP | Creation time |
+
+**Indexes:** `PRIMARY KEY(id)`, `KEY idx_target(target_type, target_id, id)`, `KEY idx_report(report_id)`, `KEY idx_source_created(source, created_at)`
+
+**Note:** Every AI evaluation appends a row; history is never overwritten. The `ai_*` fields on `posts/comments/reports` keep only the latest summary for list/detail display. `rules_hash` records the site-rule digest used for the evaluation for traceability; old results do not expire automatically when rules change and must be re-evaluated. `report_id` links a report precheck; there is no foreign key, so logs survive target or report deletion for auditing.

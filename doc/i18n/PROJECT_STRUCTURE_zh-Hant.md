@@ -98,6 +98,11 @@ express-project/
 |------|------|
 | `init-database.js` | 建立資料庫與資料表 |
 | `init-database.sql` | SQL 版建表腳本，可直接在 MySQL 客戶端執行 |
+| `migrate-image-description.js` | 已有資料庫補圖片描述欄位、任務表與用量日誌欄位 |
+| `migrate-comment-root-id.js` | 已有資料庫補評論 `root_id` 欄位並回填歷史回覆 |
+| `migrate-comment-images.js` | 將舊評論正文中的 `<img>` 圖片遷移到 `comment_images`，預設預覽，`--apply` 執行 |
+| `migrate-ai-audit.js` | 已有資料庫補 AI 審核摘要欄位、檢舉 `ai_status` 與 `ai_audit_logs` |
+| `migrate-media-urls.js` | 舊媒體位址遷移到 `/api/media/:hash` 內容尋址路徑，預設只預覽，`--apply` 執行 |
 | `generate-data.js` | 產生開發環境測試資料 |
 | `update-sample-images.js` | 批次更新示例圖片連結 |
 | `local-sensitive-word-check.js` | 掃描筆記與評論中的違規詞 |

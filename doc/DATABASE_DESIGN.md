@@ -2,12 +2,12 @@
 
 ## 概述
 
-数据库名 `xiaoshiliu`，共 24 张表，覆盖用户、内容、社交互动与审核管理。表顺序与编号与 [`init-database.sql`](../express-project/scripts/init-database.sql) 保持一致，字段变更请先改 SQL 再同步本文档。
+数据库名 `xiaoshiliu`，共 25 张表，覆盖用户、内容、社交互动、审核管理、AI 辅助与索引任务。表顺序与编号与 [`init-database.sql`](../express-project/scripts/init-database.sql) 保持一致，字段变更请先改 SQL 再同步本文档。
 
 - 字符集：`utf8mb4`
 - 排序规则：`utf8mb4_unicode_ci`
 - 存储引擎：`InnoDB`
-- 更新时间：2026-12-06
+- 更新时间：2026-12-14
 
 ## 1. 用户表 (users)
 
@@ -79,6 +79,13 @@
 | created_at | TIMESTAMP | 发布时间 |
 | updated_at | TIMESTAMP | 更新时间，自动更新 |
 | status | TINYINT(1) | 笔记状态：0-发布（审核通过），1-草稿，2-待审核，3-未过审，默认 2 |
+| ai_verdict | VARCHAR(16) | AI 审核结论：violation/clean/uncertain，可为空 |
+| ai_risk | VARCHAR(16) | AI 风险等级：high/medium/low，可为空 |
+| ai_confidence | DECIMAL(4,3) | AI 置信度，可为空 |
+| ai_reason | VARCHAR(500) | AI 判定理由，可为空 |
+| ai_evidence | JSON | AI 证据片段，可为空 |
+| ai_model | VARCHAR(64) | 执行评估的模型，可为空 |
+| ai_reviewed_at | TIMESTAMP | AI 评估时间，可为空 |
 
 **索引：** `PRIMARY KEY(id)`、`KEY idx_user_id(user_id)`、`KEY idx_category_id(category_id)`、`KEY idx_created_at(created_at)`、`KEY idx_like_count(like_count)`、`KEY idx_category_id_created_at(category_id, created_at)`、`KEY idx_status_created(status, created_at)`、`KEY idx_updated_at(updated_at)`
 
@@ -193,6 +200,13 @@
 | like_count | INT | 点赞数，默认 0 |
 | is_pinned | TINYINT(1) | 是否置顶：0-否，1-是，默认 0 |
 | status | TINYINT(1) | 评论状态：0-待审核，1-正常显示，2-审核未通过，默认 1 |
+| ai_verdict | VARCHAR(16) | AI 审核结论：violation/clean/uncertain，可为空 |
+| ai_risk | VARCHAR(16) | AI 风险等级：high/medium/low，可为空 |
+| ai_confidence | DECIMAL(4,3) | AI 置信度，可为空 |
+| ai_reason | VARCHAR(500) | AI 判定理由，可为空 |
+| ai_evidence | JSON | AI 证据片段，可为空 |
+| ai_model | VARCHAR(64) | 执行评估的模型，可为空 |
+| ai_reviewed_at | TIMESTAMP | AI 评估时间，可为空 |
 | created_at | TIMESTAMP | 评论时间 |
 
 **索引：** `PRIMARY KEY(id)`、`KEY idx_post_id(post_id)`、`KEY idx_user_id(user_id)`、`KEY idx_parent_id(parent_id)`、`KEY idx_root_id(root_id)`、`KEY idx_status(status)`、`KEY idx_created_at(created_at)`
@@ -326,12 +340,20 @@
 | handle_note | VARCHAR(255) | 管理员处理备注，可为空 |
 | created_at | TIMESTAMP | 创建时间 |
 | handled_at | TIMESTAMP | 处理时间，可为空 |
+| ai_verdict | VARCHAR(16) | AI 结论：violation/clean/uncertain，可为空 |
+| ai_risk | VARCHAR(16) | AI 风险等级：high/medium/low，可为空 |
+| ai_confidence | DECIMAL(4,3) | AI 置信度，可为空 |
+| ai_reason | VARCHAR(500) | AI 判定理由，可为空 |
+| ai_evidence | JSON | AI 证据片段，可为空 |
+| ai_model | VARCHAR(64) | 执行评估的模型，可为空 |
+| ai_reviewed_at | TIMESTAMP | AI 评估时间，可为空 |
+| ai_status | TINYINT(1) | 0=未评估，1=执行中，2=完成，3=失败，默认 0 |
 
 **索引：** `PRIMARY KEY(id)`、`UNIQUE KEY uk_report_power(reporter_id, target_type, target_id, content_hash)`、`KEY idx_status(status)`、`KEY idx_created_at(created_at)`
 
 **外键：** `reporter_id` → `users(id)` ON DELETE CASCADE
 
-**说明：** 同一用户对同一内容仅可举报一次（通过 content_hash 判重）；确认违规后目标转待审进入审核队列：笔记置 `posts.status=2`、评论置 `comments.status=0`，并在 audit 表写入 `type=3/4`、`source=2` 的记录。
+**说明：** 同一用户对同一内容仅可举报一次（通过 content_hash 判重）；确认违规后目标转待审进入审核队列：笔记置 `posts.status=2`、评论置 `comments.status=0`，并在 audit 表写入 `type=3/4`、`source=2` 的记录。举报创建后由后台异步执行 AI 预审，结果回填本表 `ai_*` 字段；`ai_status` 表示预审进度，AI 结论只作参考，不自动处置。
 
 ## 20. 评论图片表 (comment_images)
 
@@ -388,7 +410,7 @@
 
 **索引：** `PRIMARY KEY(id)`、`KEY idx_task_created(task_type, created_at)`、`KEY idx_user_created(user_id, created_at)`、`KEY idx_image(image_id)`、`KEY idx_audit(audit_id)`
 
-**说明：** 不存 prompt 原文和用户隐私；AI 关闭时表为空。AI 审核证据另建 `ai_audit_logs`（后续批次）。
+**说明：** 不存 prompt 原文和用户隐私；AI 关闭时表为空。AI 审核的逐次评估记录和证据存 `ai_audit_logs`（见第 25 节），`audit_id` 可关联对应审核记录。
 
 ## 23. 系统运行配置表 (system_settings)
 
@@ -421,3 +443,33 @@
 **索引：** `PRIMARY KEY(id)`、`UNIQUE KEY uk_image(image_id)`、`KEY idx_status_next(status, next_run_at)`
 
 **说明：** 一张图片一条任务，发布/编辑时只给新增或替换的图片入队；已有描述（含文字配图）不入队。worker 失败按次数指数退避，达到上限置 `status=3` 并同步 `post_images.description_status=3`，不写空描述。
+
+## 25. AI 审核评估记录表 (ai_audit_logs)
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | BIGINT | 主键，自增 |
+| target_type | TINYINT(1) | 目标类型：1-笔记，2-评论 |
+| target_id | BIGINT | 目标 ID |
+| report_id | BIGINT | 关联举报 ID，可为空 |
+| source | VARCHAR(16) | 触发来源：manual-管理员按需评估，report-举报预审 |
+| verdict | VARCHAR(16) | 结论：violation/clean/uncertain |
+| risk | VARCHAR(16) | 风险等级：high/medium/low，可为空 |
+| category | VARCHAR(32) | 违规类别，可为空 |
+| confidence | DECIMAL(4,3) | 置信度，可为空 |
+| reason | VARCHAR(500) | 判定理由，可为空 |
+| evidence | JSON | 证据片段，可为空 |
+| model | VARCHAR(64) | 执行评估的模型，可为空 |
+| prompt_version | VARCHAR(16) | 提示词版本，可为空 |
+| rules_hash | VARCHAR(16) | 站点补充规则摘要，可为空 |
+| input_tokens | INT | 输入 token，默认 0 |
+| output_tokens | INT | 输出 token，默认 0 |
+| cost | DECIMAL(12,6) | 估算成本，默认 0 |
+| latency_ms | INT | 耗时毫秒，默认 0 |
+| status | TINYINT(1) | 0=成功，1=失败，默认 0 |
+| error_code | VARCHAR(64) | 错误/拒答代码，可为空 |
+| created_at | TIMESTAMP | 创建时间 |
+
+**索引：** `PRIMARY KEY(id)`、`KEY idx_target(target_type, target_id, id)`、`KEY idx_report(report_id)`、`KEY idx_source_created(source, created_at)`
+
+**说明：** 每次 AI 评估追加一条记录，不覆盖历史；`posts/comments/reports` 上的 `ai_*` 字段只保留最近一次摘要，供列表和详情快速展示。`rules_hash` 记录评估时使用的站点补充规则摘要，便于追溯；规则变更后旧结果不会自动失效，需要重新评估。`report_id` 关联举报预审，不建外键，目标和举报删除后日志仍保留用于审计。

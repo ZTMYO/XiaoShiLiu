@@ -2,12 +2,12 @@
 
 ## 概述
 
-資料庫名 `xiaoshiliu`，共 22 張表，涵蓋使用者、內容、社交互動與審核管理。表順序與編號與 [`init-database.sql`](../../express-project/scripts/init-database.sql) 保持一致，欄位變更請先改 SQL 再同步本文檔。
+資料庫名 `xiaoshiliu`，共 25 張表，涵蓋使用者、內容、社交互動、審核管理、AI 輔助與索引任務。表順序與編號與 [`init-database.sql`](../../express-project/scripts/init-database.sql) 保持一致，欄位變更請先改 SQL 再同步本文檔。
 
 - 字元集：`utf8mb4`
 - 排序規則：`utf8mb4_unicode_ci`
 - 儲存引擎：`InnoDB`
-- 更新時間：2026-11-27
+- 更新時間：2026-12-14
 
 ## 1. 使用者表 (users)
 
@@ -79,6 +79,13 @@
 | created_at | TIMESTAMP | 發佈時間 |
 | updated_at | TIMESTAMP | 更新時間，自動更新 |
 | status | TINYINT(1) | 筆記狀態：0-發佈（審核通過），1-草稿，2-待審核，3-未過審，預設 2 |
+| ai_verdict | VARCHAR(16) | AI 審核結論：violation/clean/uncertain，可為空 |
+| ai_risk | VARCHAR(16) | AI 風險等級：high/medium/low，可為空 |
+| ai_confidence | DECIMAL(4,3) | AI 置信度，可為空 |
+| ai_reason | VARCHAR(500) | AI 判定理由，可為空 |
+| ai_evidence | JSON | AI 證據片段，可為空 |
+| ai_model | VARCHAR(64) | 執行評估的模型，可為空 |
+| ai_reviewed_at | TIMESTAMP | AI 評估時間，可為空 |
 
 **索引：** `PRIMARY KEY(id)`、`KEY idx_user_id(user_id)`、`KEY idx_category_id(category_id)`、`KEY idx_created_at(created_at)`、`KEY idx_like_count(like_count)`、`KEY idx_category_id_created_at(category_id, created_at)`、`KEY idx_status_created(status, created_at)`、`KEY idx_updated_at(updated_at)`
 
@@ -92,8 +99,14 @@
 | post_id | BIGINT | 筆記 ID，外鍵關聯 posts |
 | image_url | VARCHAR(500) | 圖片 URL |
 | description | VARCHAR(500) | 圖片描述，可為空 |
+| idx | INT | 圖片在筆記中的序號，從 0 開始 |
+| description_status | TINYINT(1) | 0=未生成，1=pending，2=done，3=failed，預設 0 |
+| description_model | VARCHAR(64) | 生成描述的模型，可為空 |
+| description_prompt_version | VARCHAR(16) | 提示詞版本，可為空 |
+| description_updated_at | TIMESTAMP | 描述更新時間，可為空 |
+| description_meta | JSON | 生成用量等結構化元資料，可為空 |
 
-**索引：** `PRIMARY KEY(id)`、`KEY idx_post_id(post_id)`
+**索引：** `PRIMARY KEY(id)`、`UNIQUE KEY uk_post_idx(post_id, idx)`、`KEY idx_post_id(post_id)`
 
 **外鍵：** `post_id` → `posts(id)` ON DELETE CASCADE
 
@@ -187,6 +200,13 @@
 | like_count | INT | 按讚數，預設 0 |
 | is_pinned | TINYINT(1) | 是否置頂：0-否，1-是，預設 0 |
 | status | TINYINT(1) | 評論狀態：0-待審核，1-正常顯示，2-審核未通過，預設 1 |
+| ai_verdict | VARCHAR(16) | AI 審核結論：violation/clean/uncertain，可為空 |
+| ai_risk | VARCHAR(16) | AI 風險等級：high/medium/low，可為空 |
+| ai_confidence | DECIMAL(4,3) | AI 置信度，可為空 |
+| ai_reason | VARCHAR(500) | AI 判定理由，可為空 |
+| ai_evidence | JSON | AI 證據片段，可為空 |
+| ai_model | VARCHAR(64) | 執行評估的模型，可為空 |
+| ai_reviewed_at | TIMESTAMP | AI 評估時間，可為空 |
 | created_at | TIMESTAMP | 評論時間 |
 
 **索引：** `PRIMARY KEY(id)`、`KEY idx_post_id(post_id)`、`KEY idx_user_id(user_id)`、`KEY idx_parent_id(parent_id)`、`KEY idx_root_id(root_id)`、`KEY idx_status(status)`、`KEY idx_created_at(created_at)`
@@ -320,14 +340,36 @@
 | handle_note | VARCHAR(255) | 管理員處理備註，可為空 |
 | created_at | TIMESTAMP | 建立時間 |
 | handled_at | TIMESTAMP | 處理時間，可為空 |
+| ai_verdict | VARCHAR(16) | AI 結論：violation/clean/uncertain，可為空 |
+| ai_risk | VARCHAR(16) | AI 風險等級：high/medium/low，可為空 |
+| ai_confidence | DECIMAL(4,3) | AI 置信度，可為空 |
+| ai_reason | VARCHAR(500) | AI 判定理由，可為空 |
+| ai_evidence | JSON | AI 證據片段，可為空 |
+| ai_model | VARCHAR(64) | 執行評估的模型，可為空 |
+| ai_reviewed_at | TIMESTAMP | AI 評估時間，可為空 |
+| ai_status | TINYINT(1) | 0=未評估，1=執行中，2=完成，3=失敗，預設 0 |
 
 **索引：** `PRIMARY KEY(id)`、`UNIQUE KEY uk_report_power(reporter_id, target_type, target_id, content_hash)`、`KEY idx_status(status)`、`KEY idx_created_at(created_at)`
 
 **外鍵：** `reporter_id` → `users(id)` ON DELETE CASCADE
 
-**說明：** 同一使用者對同一內容僅可檢舉一次（透過 content_hash 去重）；確認違規後目標轉待審進入審核佇列：筆記置 `posts.status=2`、評論置 `comments.status=0`，並在 audit 表寫入 `type=3/4`、`source=2` 的記錄。
+**說明：** 同一使用者對同一內容僅可檢舉一次（透過 content_hash 去重）；確認違規後目標轉待審進入審核佇列：筆記置 `posts.status=2`、評論置 `comments.status=0`，並在 audit 表寫入 `type=3/4`、`source=2` 的記錄。檢舉建立後由後台非同步執行 AI 預審，結果回填本表 `ai_*` 欄位；`ai_status` 表示預審進度，AI 結論只作參考，不自動處置。
 
-## 20. RAG 索引任務表 (post_index_jobs)
+## 20. 評論圖片表 (comment_images)
+
+| 欄位 | 類型 | 說明 |
+|------|------|------|
+| id | BIGINT | 主鍵，自增 |
+| comment_id | BIGINT | 評論 ID，外鍵關聯 comments |
+| image_url | VARCHAR(500) | 圖片 URL |
+
+**索引：** `PRIMARY KEY(id)`、`KEY idx_comment_id(comment_id)`
+
+**外鍵：** `comment_id` → `comments(id)` ON DELETE CASCADE
+
+**說明：** 評論圖片關聯表，鏡像 `post_images`。評論建立時透過 `images` 欄位傳入圖片 URL 陣列寫入；評論列表/詳情按 `comment_id` 批量組裝 `images` 陣列返回。評論刪除時由外鍵級聯清理。
+
+## 21. RAG 索引任務表 (post_index_jobs)
 
 | 欄位 | 類型 | 說明 |
 |------|------|------|
@@ -346,16 +388,17 @@
 
 **說明：** 一篇筆記一條任務，發佈/編輯/刪除時 upsert；不建外鍵，筆記刪除後 worker 按 delete 處理。向量存 LanceDB，不存本表。
 
-## 21. AI 呼叫日誌表 (ai_usage_logs)
+## 22. AI 呼叫日誌表 (ai_usage_logs)
 
 | 欄位 | 類型 | 說明 |
 |------|------|------|
 | id | BIGINT | 主鍵，自增 |
-| task_type | VARCHAR(32) | content/audit/search/qa |
+| task_type | VARCHAR(32) | content/audit/search/qa/describe |
 | provider | VARCHAR(32) | 供應商識別，可為空 |
 | model | VARCHAR(64) | 模型名稱，可為空 |
 | user_id | BIGINT | 觸發使用者，可為空 |
 | post_id | BIGINT | 關聯筆記，可為空 |
+| image_id | BIGINT | 關聯圖片，可為空 |
 | audit_id | BIGINT | 關聯審核記錄，可為空 |
 | status | TINYINT(1) | 0=ok，1=error，2=refused |
 | input_tokens | INT | 輸入 token，預設 0 |
@@ -365,11 +408,11 @@
 | error_code | VARCHAR(64) | 錯誤/拒答代碼，可為空 |
 | created_at | TIMESTAMP | 建立時間 |
 
-**索引：** `PRIMARY KEY(id)`、`KEY idx_task_created(task_type, created_at)`、`KEY idx_user_created(user_id, created_at)`、`KEY idx_audit(audit_id)`
+**索引：** `PRIMARY KEY(id)`、`KEY idx_task_created(task_type, created_at)`、`KEY idx_user_created(user_id, created_at)`、`KEY idx_image(image_id)`、`KEY idx_audit(audit_id)`
 
-**說明：** 不存 prompt 原文與使用者隱私；AI 關閉時表為空。AI 審核證據另建 `ai_audit_logs`（後續批次）。
+**說明：** 不存 prompt 原文與使用者隱私；AI 關閉時表為空。AI 審核的逐次評估記錄和證據存 `ai_audit_logs`（見第 25 節），`audit_id` 可關聯對應審核記錄。
 
-## 22. 系統運行配置表 (system_settings)
+## 23. 系統運行配置表 (system_settings)
 
 | 欄位 | 類型 | 說明 |
 |------|------|------|
@@ -381,3 +424,52 @@
 **索引：** `PRIMARY KEY(setting_key)`
 
 **說明：** 保存後台 AI 配置頁的功能開關與 RAG 服務參數（`feature_*`、`rag_*`）。應用啟動時讀取並覆蓋 `.env` 預設值；保存後立即生效，不需要重啟。**不存 API Key**，密鑰仍放在 `rag-service/.env`。
+
+## 24. 圖片描述生成任務表 (image_description_jobs)
+
+| 欄位 | 類型 | 說明 |
+|------|------|------|
+| id | BIGINT | 主鍵，自增 |
+| image_id | BIGINT | 圖片 ID，唯一 |
+| post_id | BIGINT | 筆記 ID |
+| status | TINYINT(1) | 0=pending，1=running，2=done，3=failed，預設 0 |
+| attempts | INT | 已嘗試次數，預設 0 |
+| next_run_at | DATETIME | 下次可執行時間 |
+| image_hash | CHAR(64) | 圖片 URL 摘要，可為空 |
+| last_error | VARCHAR(500) | 最近錯誤，可為空 |
+| created_at | TIMESTAMP | 建立時間 |
+| updated_at | TIMESTAMP | 更新時間，自動更新 |
+
+**索引：** `PRIMARY KEY(id)`、`UNIQUE KEY uk_image(image_id)`、`KEY idx_status_next(status, next_run_at)`
+
+**說明：** 一張圖片一條任務，發佈/編輯時只給新增或替換的圖片入隊；已有描述（含文字配圖）不入隊。worker 失敗按次數指數退避，達到上限置 `status=3` 並同步 `post_images.description_status=3`，不寫空描述。
+
+## 25. AI 審核評估記錄表 (ai_audit_logs)
+
+| 欄位 | 類型 | 說明 |
+|------|------|------|
+| id | BIGINT | 主鍵，自增 |
+| target_type | TINYINT(1) | 目標類型：1-筆記，2-評論 |
+| target_id | BIGINT | 目標 ID |
+| report_id | BIGINT | 關聯檢舉 ID，可為空 |
+| source | VARCHAR(16) | 觸發來源：manual-管理員按需評估，report-檢舉預審 |
+| verdict | VARCHAR(16) | 結論：violation/clean/uncertain |
+| risk | VARCHAR(16) | 風險等級：high/medium/low，可為空 |
+| category | VARCHAR(32) | 違規類別，可為空 |
+| confidence | DECIMAL(4,3) | 置信度，可為空 |
+| reason | VARCHAR(500) | 判定理由，可為空 |
+| evidence | JSON | 證據片段，可為空 |
+| model | VARCHAR(64) | 執行評估的模型，可為空 |
+| prompt_version | VARCHAR(16) | 提示詞版本，可為空 |
+| rules_hash | VARCHAR(16) | 站點補充規則摘要，可為空 |
+| input_tokens | INT | 輸入 token，預設 0 |
+| output_tokens | INT | 輸出 token，預設 0 |
+| cost | DECIMAL(12,6) | 估算成本，預設 0 |
+| latency_ms | INT | 耗時毫秒，預設 0 |
+| status | TINYINT(1) | 0=成功，1=失敗，預設 0 |
+| error_code | VARCHAR(64) | 錯誤/拒答代碼，可為空 |
+| created_at | TIMESTAMP | 建立時間 |
+
+**索引：** `PRIMARY KEY(id)`、`KEY idx_target(target_type, target_id, id)`、`KEY idx_report(report_id)`、`KEY idx_source_created(source, created_at)`
+
+**說明：** 每次 AI 評估追加一條記錄，不覆蓋歷史；`posts/comments/reports` 上的 `ai_*` 欄位只保留最近一次摘要，供列表和詳情快速展示。`rules_hash` 記錄評估時使用的站點補充規則摘要，便於追溯；規則變更後舊結果不會自動失效，需要重新評估。`report_id` 關聯檢舉預審，不建外鍵，目標和檢舉刪除後日誌仍保留用於審計。

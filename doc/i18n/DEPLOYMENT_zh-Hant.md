@@ -115,7 +115,19 @@ npm run generate-data  # 生成示例資料（可選）
 npm start              # 啟動服務，預設 http://localhost:3001
 ```
 
-> 資料庫相關腳本都在 `express-project/scripts/` 下：`init-database.js`（建庫建表）、`init-database.sql`（純 SQL 版，可直接在 MySQL 用戶端執行）、`generate-data.js`（生成示例資料）、`update-sample-images.js`（更新示例圖連結）。
+> 資料庫相關腳本都在 `express-project/scripts/` 下：`init-database.js`（建庫建表）、`init-database.sql`（純 SQL 版，可直接在 MySQL 用戶端執行）、`migrate-image-description.js`（已有庫補圖片描述欄位與任務表）、`migrate-comment-root-id.js`（已有庫補評論 `root_id` 並回填歷史回覆）、`migrate-ai-audit.js`（已有庫補 AI 審核欄位、檢舉 `ai_status` 與 `ai_audit_logs`）、`migrate-media-urls.js`（舊媒體位址遷移到內容尋址路徑）、`generate-data.js`（生成示例資料）、`update-sample-images.js`（更新示例圖連結）。
+
+已有資料庫升級（圖片描述、評論 `root_id`、AI 審核）：
+
+```bash
+npm run migrate-image-description   # 圖片描述欄位與任務表
+npm run migrate-comment-root-id     # 評論 root_id 欄位、索引並回填歷史回覆（冪等）
+npm run migrate-ai-audit            # AI 審核摘要欄位、檢舉 ai_status 與 ai_audit_logs（冪等）
+```
+
+> 評論 `root_id` 是評論接口的必需欄位：升級已有資料庫時，務必先執行 `migrate-comment-root-id`，再啟動新版後端；Docker 部署對應命令為 `docker compose exec backend node scripts/migrate-comment-root-id.js`。
+>
+> AI 審核相關接口依賴 `migrate-ai-audit`；已有資料庫啟用 AI 輔助審核時再執行該遷移。
 
 ### 3. 前端配置
 

@@ -3647,14 +3647,53 @@ Returns the current AI feature flags, RAG service URL/query parameters, service 
 |------|------|------|------|
 | features.rag | boolean | No | RAG master switch |
 | features.semanticSearch | boolean | No | Hybrid search switch |
-| features.qa | boolean | No | Retrieval QA switch (pending integration) |
-| features.semanticModeration | boolean | No | Semantic moderation switch (pending integration) |
-| features.aiContent | boolean | No | AI-assisted authoring switch (pending integration) |
+| features.qa | boolean | No | Retrieval QA switch (not implemented, reserved) |
+| features.semanticModeration | boolean | No | AI-assisted moderation switch; manual AI evaluation and report precheck are wired in, with no automatic enforcement |
+| features.aiContent | boolean | No | AI-assisted authoring switch (not integrated, reserved) |
 | rag.serviceUrl | string | No | RAG service URL; must be http/https |
 | rag.timeoutMs | int | No | 1000–60000 milliseconds |
 | rag.topK | int | No | 1–50 |
+| auditRules | string | No | Site-specific moderation rules, up to 1000 characters; appended to the AI audit prompt |
 
-Saved values go to `system_settings` and take effect immediately without a restart. `.env` is only the fallback when no database value exists. API keys are never read or written by this endpoint. Each semantic search writes a row to `ai_usage_logs`, so the statistics returned here update automatically.
+Saved values go to `system_settings` and take effect immediately without a restart. `.env` is only the fallback when no database value exists. API keys are never read or written by this endpoint. Each semantic search or AI audit writes a row to `ai_usage_logs`, so the statistics returned here update automatically. The `GET` response also returns `auditRules`, RAG service health, and queue summaries.
+
+#### 17.5 AI Audit Evaluation
+**API Endpoint**: `POST /api/admin/ai/audit`
+**Authentication Required**: Yes (admin)
+
+Runs an on-demand AI audit for a post or comment. Report precheck is triggered automatically after a report is created and does not need this endpoint.
+
+**Request Parameters**:
+| Parameter | Type | Required | Description |
+|------|------|------|------|
+| target_type | int | Yes | Target type: 1-post, 2-comment |
+| target_id | int | Yes | Post or comment ID |
+| report_id | int | No | Related report ID; when provided, the report and target are checked for consistency and the report reason is included |
+
+**Response Example**:
+```json
+{
+  "code": 200,
+  "message": "AI evaluation completed",
+  "data": {
+    "id": 12,
+    "verdict": "clean",
+    "risk": "low",
+    "category": "other",
+    "confidence": 0.95,
+    "reason": "Daily-life content with no violation found.",
+    "evidence": [],
+    "suggestion": "pass",
+    "model": "deepseek-v4.1-flash"
+  }
+}
+```
+
+**Notes**:
+- Each evaluation appends a row to `ai_audit_logs` and writes the latest summary back to the `ai_*` fields on `posts` / `comments` / `reports`
+- `verdict` is `violation` / `clean` / `uncertain`; `risk` is `high` / `medium` / `low`. Uncertain results stay `uncertain` and are never automatically passed or enforced
+- AI output is advisory only; content status and report decisions are still confirmed by an admin
+- Returns 400 when `features.semanticModeration` is disabled
 
 ### Example of Admin API Usage
 

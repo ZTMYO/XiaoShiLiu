@@ -3646,14 +3646,53 @@ GET /api/auth/check-user-id?user_id=user001
 |------|------|------|------|
 | features.rag | boolean | 否 | RAG 總開關 |
 | features.semanticSearch | boolean | 否 | 混合檢索開關 |
-| features.qa | boolean | 否 | 檢索問答開關（待業務接入） |
-| features.semanticModeration | boolean | 否 | 語義審核開關（待業務接入） |
-| features.aiContent | boolean | 否 | AI 輔助創作開關（待業務接入） |
+| features.qa | boolean | 否 | 檢索問答開關（未實現，預留） |
+| features.semanticModeration | boolean | 否 | AI 輔助審核開關；已接入手動 AI 評估和舉報預審，不自動處置 |
+| features.aiContent | boolean | 否 | AI 輔助創作開關（未接入，預留） |
 | rag.serviceUrl | string | 否 | RAG 服務地址，必須為 http/https |
 | rag.timeoutMs | int | 否 | 1000–60000 毫秒 |
 | rag.topK | int | 否 | 1–50 |
+| auditRules | string | 否 | 站點補充審核規則，最長 1000 字；寫入 AI 審核提示詞 |
 
-保存後寫入 `system_settings` 並立即更新運行配置，不需要重啟；`.env` 只在沒有資料庫配置時作為預設值。API Key 不通過該接口讀寫。每次語義檢索會寫入 `ai_usage_logs`，本接口返回的統計會隨之更新。
+保存後寫入 `system_settings` 並立即更新運行配置，不需要重啟；`.env` 只在沒有資料庫配置時作為預設值。API Key 不通過該接口讀寫。每次語義檢索或 AI 審核會寫入 `ai_usage_logs`，本接口返回的統計會隨之更新；`GET` 響應額外返回 `auditRules`、RAG 服務健康狀態和各任務隊列彙總。
+
+#### 17.5 AI 審核評估
+**接口地址**: `POST /api/admin/ai/audit`
+**需要認證**: 是（管理員）
+
+對一條筆記或評論按需執行 AI 審核評估。舉報預審由後台在舉報建立後自動觸發，不需要調用本接口。
+
+**請求參數**:
+| 參數 | 類型 | 必填 | 說明 |
+|------|------|------|------|
+| target_type | int | 是 | 目標類型：1-筆記，2-評論 |
+| target_id | int | 是 | 筆記或評論 ID |
+| report_id | int | 否 | 關聯舉報 ID；傳入時會校驗舉報與目標是否匹配，並按舉報理由覆核 |
+
+**響應示例**:
+```json
+{
+  "code": 200,
+  "message": "AI 評估完成",
+  "data": {
+    "id": 12,
+    "verdict": "clean",
+    "risk": "low",
+    "category": "other",
+    "confidence": 0.95,
+    "reason": "內容為日常分享，未發現違規信息。",
+    "evidence": [],
+    "suggestion": "pass",
+    "model": "deepseek-v4.1-flash"
+  }
+}
+```
+
+**說明**：
+- 每次評估追加一條 `ai_audit_logs`，並把最近結果摘要回填到 `posts` / `comments` / `reports` 的 `ai_*` 欄位
+- `verdict` 為 `violation` / `clean` / `uncertain`，`risk` 為 `high` / `medium` / `low`；不確定時返回 `uncertain`，不會自動放行或處置
+- AI 結果只作參考，內容狀態和舉報結論仍由管理員確認
+- 未開啟 `features.semanticModeration` 時返回 400
 
 ### 管理員接口使用示例
 
