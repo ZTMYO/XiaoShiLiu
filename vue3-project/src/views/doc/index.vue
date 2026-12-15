@@ -55,7 +55,7 @@ const expandedNames = ref({})
 let pendingAnchor = ''
 
 // 层级扁平、与右侧目录重复度高的文档不再拆分二级
-const FLAT_DOCS = ['overview', 'database']
+const FLAT_DOCS = ['overview', 'database', 'user-agreement', 'privacy-policy', 'community-convention']
 const isSplittable = (name) => !FLAT_DOCS.includes(name)
 
 // /doc 不带文档名时落到总览
