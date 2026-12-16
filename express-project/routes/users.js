@@ -1477,8 +1477,9 @@ router.put('/:id/password', authenticateToken, async (req, res) => {
 
 // 删除账号
 router.delete('/:id', authenticateToken, async (req, res) => {
-  const connection = await pool.getConnection();
+  let connection;
   try {
+    connection = await pool.getConnection();
     const userIdParam = req.params.id;
     const currentUserId = req.user.id;
     // 始终通过小石榴号查找对应的数字ID
@@ -1512,11 +1513,15 @@ router.delete('/:id', authenticateToken, async (req, res) => {
     });
   } catch (error) {
     // 回滚事务
-    await connection.rollback();
+    if (connection) {
+      await connection.rollback();
+    }
     console.error('删除账号失败:', error);
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ code: RESPONSE_CODES.ERROR, message: ERROR_MESSAGES.INTERNAL_SERVER_ERROR });
   } finally {
-    connection.release();
+    if (connection) {
+      connection.release();
+    }
   }
 });
 

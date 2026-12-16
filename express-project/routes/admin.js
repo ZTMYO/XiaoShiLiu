@@ -246,7 +246,7 @@ const postsCrudConfig = {
   },
 
   // 更新前的处理
-  beforeUpdate: async (data, req, id) => {
+  beforeUpdate: async (data, id, req) => {
     // 确保浏览量不为负数
     if (data.view_count !== undefined && data.view_count !== null) {
       data.view_count = Math.max(0, parseInt(data.view_count) || 0)
@@ -1967,6 +1967,8 @@ const sessionsCrudConfig = {
     // 设置默认值
     data.user_agent = data.user_agent || ''
     data.is_active = data.is_active ? 1 : 0
+
+    return { isValid: true }
   },
 
   // 自定义查询
