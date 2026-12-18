@@ -3,10 +3,13 @@
 
     <div class="card-header">
       <div class="avatar-info">
-        <img :src="userInfo.avatar || getDefaultAvatar(userInfo.user_id || userInfo.userId || userInfo.id)" :alt="userInfo.nickname" class="avatar" @error="handleAvatarError" />
+        <div class="avatar-container">
+          <img :src="userInfo.avatar || getDefaultAvatar(userInfo.user_id || userInfo.userId || userInfo.id)" :alt="userInfo.nickname" class="avatar" @error="handleAvatarError" />
+          <VerifiedBadge :verified="userInfo.verified" size="medium" class="avatar-verified-badge" />
+        </div>
         <div class="nickname-container">
           <span class="nickname">{{ userInfo.nickname }}</span>
-          <VerifiedBadge :verified="userInfo.verified" />
+          <span v-if="userInfo.verified_title" class="verified-title">{{ userInfo.verified_title }}</span>
         </div>
       </div>
       <FollowButton v-if="!isCurrentUser"
@@ -281,12 +284,28 @@ watch(() => props.userInfo, (newUserInfo) => {
   margin-right: 12px;
 }
 
+.avatar-container {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  margin-right: 12px;
+}
+
+.avatar-verified-badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 13px;
+  height: 13px;
+  z-index: 2;
+  box-shadow: 0 0 0 2px var(--bg-color-primary);
+}
+
 .avatar {
   width: 40px;
   height: 40px;
   border-radius: 50%;
   object-fit: cover;
-  margin-right: 12px;
   flex-shrink: 0;
   background: transparent;
   border: 1px solid var(--border-color-secondary);
@@ -301,7 +320,8 @@ watch(() => props.userInfo, (newUserInfo) => {
 
 .nickname-container {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
   min-width: 0;
 }
 
@@ -312,8 +332,13 @@ watch(() => props.userInfo, (newUserInfo) => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  flex: 1;
-  margin-right: 6px;
+  max-width: 100%;
+}
+
+.verified-title {
+  font-size: 12px;
+  color: var(--text-color-primary);
+  line-height: 1.2;
 }
 
 /* 第二部分：简介和统计数据 */
