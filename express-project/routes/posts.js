@@ -29,9 +29,10 @@ router.get('/', optionalAuth, async (req, res) => {
     const currentUserId = req.user ? req.user.id : null;
 
     let query = `
-      SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, u.verified, c.name as category
+      SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, COALESCE(uv.type, 0) as verified, uv.title as verified_title, c.name as category
       FROM posts p
       LEFT JOIN users u ON p.user_id = u.id
+      LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
       LEFT JOIN categories c ON p.category_id = c.id
       WHERE p.status = 0
     `;
@@ -75,9 +76,10 @@ router.get('/', optionalAuth, async (req, res) => {
 
       if (ids.length) {
         const [full] = await pool.query(
-          `SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, u.verified, c.name as category
+          `SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, COALESCE(uv.type, 0) as verified, uv.title as verified_title, c.name as category
              FROM posts p
              LEFT JOIN users u ON p.user_id = u.id
+             LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
              LEFT JOIN categories c ON p.category_id = c.id
             WHERE p.id IN (?)`,
           [ids]
@@ -106,9 +108,10 @@ router.get('/', optionalAuth, async (req, res) => {
 
       if (ids.length) {
         const [full] = await pool.query(
-          `SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, u.verified, c.name as category
+          `SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, COALESCE(uv.type, 0) as verified, uv.title as verified_title, c.name as category
              FROM posts p
              LEFT JOIN users u ON p.user_id = u.id
+             LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
              LEFT JOIN categories c ON p.category_id = c.id
             WHERE p.id IN (?)`,
           [ids]
@@ -284,9 +287,10 @@ router.get('/drafts', authenticateToken, async (req, res) => {
     const forcedUserId = req.user.id;
 
     let query = `
-      SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, u.verified, c.name as category
+      SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, COALESCE(uv.type, 0) as verified, uv.title as verified_title, c.name as category
       FROM posts p
       LEFT JOIN users u ON p.user_id = u.id
+      LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
       LEFT JOIN categories c ON p.category_id = c.id
       WHERE p.status = ? AND p.user_id = ?
     `;
@@ -420,9 +424,10 @@ router.get('/following', authenticateToken, async (req, res) => {
 
     // 查询关注用户的已发布笔记
     const [rows] = await pool.execute(
-      `SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, u.verified, c.name as category
+      `SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, COALESCE(uv.type, 0) as verified, uv.title as verified_title, c.name as category
        FROM posts p
        LEFT JOIN users u ON p.user_id = u.id
+       LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
        LEFT JOIN categories c ON p.category_id = c.id
        WHERE p.status = 0 AND p.user_id IN (${placeholders})
        ORDER BY p.created_at DESC
@@ -512,9 +517,10 @@ router.get('/:id', optionalAuth, async (req, res) => {
 
     // 获取笔记基本信息
     const [rows] = await pool.execute(
-      `SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, u.verified, c.name as category
+      `SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, COALESCE(uv.type, 0) as verified, uv.title as verified_title, c.name as category
        FROM posts p
        LEFT JOIN users u ON p.user_id = u.id
+       LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
        LEFT JOIN categories c ON p.category_id = c.id
        WHERE p.id = ?`,
       [postId]
@@ -950,9 +956,10 @@ router.get('/:id/comments', optionalAuth, async (req, res) => {
     // 获取顶级评论（parent_id为NULL）：他人只看已过审，本人可看自己的待审/未过审
     const orderBy = sort === 'asc' ? 'ASC' : 'DESC';
     const [rows] = await pool.execute(
-      `SELECT c.*, u.nickname, u.avatar as user_avatar, u.id as user_auto_id, u.user_id as user_display_id, u.location as user_location, u.verified
+      `SELECT c.*, u.nickname, u.avatar as user_avatar, u.id as user_auto_id, u.user_id as user_display_id, u.location as user_location, COALESCE(uv.type, 0) as verified, uv.title as verified_title
        FROM comments c
        LEFT JOIN users u ON c.user_id = u.id
+       LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
        WHERE c.post_id = ? AND c.parent_id IS NULL
          AND (c.status = 1 OR (c.user_id = ? AND c.status IN (0, 2)))
        ORDER BY c.is_pinned DESC, c.created_at ${orderBy}

@@ -115,19 +115,22 @@ npm run generate-data  # 生成示例数据（可选）
 npm start              # 启动服务，默认 http://localhost:3001
 ```
 
-已有数据库升级（新增图片描述、评论 root_id、AI 审核字段与任务表）：
+已有数据库升级（新增图片描述、评论 root_id、AI 审核字段与任务表、移除 users.verified）：
 
 ```bash
 npm run migrate-image-description   # 图片描述字段与任务表
 npm run migrate-comment-root-id     # 评论 root_id 字段、索引并回填历史回复（幂等）
 npm run migrate-ai-audit            # AI 审核摘要字段、举报 ai_status 与 ai_audit_logs（幂等）
+npm run migrate-drop-users-verified -- --apply  # 校验后删除遗留的 users.verified 字段（不加 --apply 只预览）
 ```
 
 > 评论 `root_id` 是评论接口的必需字段：升级已有数据库时，务必先执行 `migrate-comment-root-id`，再启动新版本后端；Docker 部署对应命令为 `docker compose exec backend node scripts/migrate-comment-root-id.js`。
 >
 > AI 审核相关接口依赖 `migrate-ai-audit` 创建/补齐 `ai_audit_logs` 和 `ai_*` 字段；升级后如启用 AI 审核，再执行该迁移。
+>
+> 认证状态（`verified` / `verified_title`）已统一由 `user_verification` 表派生，后端不再读写 `users.verified`。升级已有数据库时先运行 `npm run migrate-drop-users-verified` 预览校验结果；若提示存在「旧字段已认证但 user_verification 无已通过记录」的用户，先执行 `migrate-audit-to-verification.js` 回填历史认证数据或人工核对，确认无误后再加 `-- --apply` 删除旧字段（确认放弃这些遗留标识时可加 `--force`）。
 
-> 数据库相关脚本都在 `express-project/scripts/` 下：`init-database.js`（建库建表）、`init-database.sql`（纯 SQL 版，可直接在 MySQL 客户端执行）、`migrate-image-description.js`（已有库补图片描述字段/任务表）、`migrate-comment-root-id.js`（已有库补评论 root_id 并回填历史回复）、`migrate-ai-audit.js`（已有库补 AI 审核字段与评估记录表）、`migrate-media-urls.js`（旧媒体地址迁移到内容寻址路径）、`generate-data.js`（生成示例数据）、`update-sample-images.js`（刷新示例图链接）。
+> 数据库相关脚本都在 `express-project/scripts/` 下：`init-database.js`（建库建表）、`init-database.sql`（纯 SQL 版，可直接在 MySQL 客户端执行）、`migrate-image-description.js`（已有库补图片描述字段/任务表）、`migrate-comment-root-id.js`（已有库补评论 root_id 并回填历史回复）、`migrate-ai-audit.js`（已有库补 AI 审核字段与评估记录表）、`migrate-media-urls.js`（旧媒体地址迁移到内容寻址路径）、`migrate-drop-users-verified.js`（校验历史认证数据后删除 users.verified 字段）、`generate-data.js`（生成示例数据）、`update-sample-images.js`（刷新示例图链接）。
 
 ### 3. 前端配置
 

@@ -511,8 +511,7 @@ class DataGenerator {
         mbti: Math.random() > 0.3 ? mbtiTypes[Math.floor(Math.random() * mbtiTypes.length)] : null,
         education: Math.random() > 0.3 ? educations[Math.floor(Math.random() * educations.length)] : null,
         major: Math.random() > 0.3 ? majors[Math.floor(Math.random() * majors.length)] : null,
-        interests: Math.random() > 0.3 ? JSON.stringify(userInterests) : null,
-        verified: 0
+        interests: Math.random() > 0.3 ? JSON.stringify(userInterests) : null
       };
       users.push(user);
     }

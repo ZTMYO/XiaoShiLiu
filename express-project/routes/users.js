@@ -21,9 +21,10 @@ router.get('/search', optionalAuth, async (req, res) => {
 
     // 搜索用户：支持昵称和小石榴号搜索
     const [rows] = await pool.execute(
-      `SELECT u.id, u.user_id, u.nickname, u.avatar, u.bio, u.location, u.follow_count, u.fans_count, u.like_count, u.created_at, u.verified,
+      `SELECT u.id, u.user_id, u.nickname, u.avatar, u.bio, u.location, u.follow_count, u.fans_count, u.like_count, u.created_at, COALESCE(uv.type, 0) as verified, uv.title as verified_title,
               (SELECT COUNT(*) FROM posts WHERE user_id = u.id AND status = 0) as post_count
        FROM users u
+       LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
        WHERE u.nickname LIKE ? OR u.user_id LIKE ? 
        ORDER BY u.created_at DESC 
        LIMIT ? OFFSET ?`,
@@ -154,7 +155,7 @@ router.get('/:id', async (req, res) => {
     // 只通过小石榴号(user_id)进行查找
     const [rows] = await pool.execute(
       // 不返回 email：本接口对匿名用户开放，邮箱属个人信息，仅 /auth/me 对本人返回
-      `SELECT u.id, u.user_id, u.nickname, u.avatar, u.bio, u.location, u.gender, u.zodiac_sign, u.mbti, u.education, u.major, u.interests, u.follow_count, u.fans_count, u.like_count, u.created_at, u.verified, uv.title as verified_title
+      `SELECT u.id, u.user_id, u.nickname, u.avatar, u.bio, u.location, u.gender, u.zodiac_sign, u.mbti, u.education, u.major, u.interests, u.follow_count, u.fans_count, u.like_count, u.created_at, COALESCE(uv.type, 0) as verified, uv.title as verified_title
        FROM users u
        LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
        WHERE u.user_id = ?`,
@@ -950,11 +951,12 @@ router.get('/:id/following', optionalAuth, async (req, res) => {
 
     // 查询所有关注的用户（包括互相关注）
     const [rows] = await pool.execute(
-      `SELECT u.id, u.user_id, u.nickname, u.avatar, u.bio, u.location, u.follow_count, u.fans_count, u.like_count, u.created_at, u.verified,
+      `SELECT u.id, u.user_id, u.nickname, u.avatar, u.bio, u.location, u.follow_count, u.fans_count, u.like_count, u.created_at, COALESCE(uv.type, 0) as verified, uv.title as verified_title,
               f.created_at as followed_at,
               (SELECT COUNT(*) FROM posts WHERE user_id = u.id AND status = 0) as post_count
        FROM follows f
        LEFT JOIN users u ON f.following_id = u.id
+       LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
        WHERE f.follower_id = ?
        ORDER BY f.created_at DESC
        LIMIT ? OFFSET ?`,
@@ -1052,11 +1054,12 @@ router.get('/:id/followers', optionalAuth, async (req, res) => {
     const userId = userRows[0].id;
 
     const [rows] = await pool.execute(
-      `SELECT u.id, u.user_id, u.nickname, u.avatar, u.bio, u.location, u.follow_count, u.fans_count, u.like_count, u.created_at, u.verified,
+      `SELECT u.id, u.user_id, u.nickname, u.avatar, u.bio, u.location, u.follow_count, u.fans_count, u.like_count, u.created_at, COALESCE(uv.type, 0) as verified, uv.title as verified_title,
               f.created_at as followed_at,
               (SELECT COUNT(*) FROM posts WHERE user_id = u.id AND status = 0) as post_count
        FROM follows f
        LEFT JOIN users u ON f.follower_id = u.id
+       LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
        WHERE f.following_id = ?
        ORDER BY f.created_at DESC
        LIMIT ? OFFSET ?`,
@@ -1150,9 +1153,10 @@ router.get('/:id/mutual-follows', optionalAuth, async (req, res) => {
 
     // 查询互关用户
     const [rows] = await pool.execute(
-      `SELECT u.id, u.user_id, u.nickname, u.avatar, u.bio, u.location, u.follow_count, u.fans_count, u.like_count, u.created_at, u.verified,
+      `SELECT u.id, u.user_id, u.nickname, u.avatar, u.bio, u.location, u.follow_count, u.fans_count, u.like_count, u.created_at, COALESCE(uv.type, 0) as verified, uv.title as verified_title,
               (SELECT COUNT(*) FROM posts WHERE user_id = u.id AND status = 0) as post_count
        FROM users u
+       LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
        WHERE u.id IN (
          SELECT f1.following_id 
          FROM follows f1
@@ -1661,12 +1665,7 @@ router.delete('/verification/revoke', authenticateToken, async (req, res) => {
       [userId.toString()]
     );
 
-    // 将用户的verified字段重置为0
-    await pool.execute(
-      'UPDATE users SET verified = 0 WHERE id = ?',
-      [userId.toString()]
-    );
-
+    // 认证状态统一由 user_verification 表派生，删除记录后自动恢复为未认证
     res.json({
       code: RESPONSE_CODES.SUCCESS,
       message: '认证申请已撤回'

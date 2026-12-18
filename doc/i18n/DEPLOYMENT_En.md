@@ -115,19 +115,22 @@ npm run generate-data  # Generate sample data (optional)
 npm start              # Start the service, default http://localhost:3001
 ```
 
-> The database-related scripts are all under `express-project/scripts/`: `init-database.js` (create the database and tables), `init-database.sql` (pure SQL version, which can be executed directly in a MySQL client), `migrate-image-description.js` (add image-description fields and job table to an existing database), `migrate-comment-root-id.js` (add and backfill comment `root_id`), `migrate-ai-audit.js` (add AI audit fields, report `ai_status`, and `ai_audit_logs`), `migrate-media-urls.js` (migrate legacy media URLs to content-addressed paths), `generate-data.js` (generate sample data), `update-sample-images.js` (refresh sample image links).
+> The database-related scripts are all under `express-project/scripts/`: `init-database.js` (create the database and tables), `init-database.sql` (pure SQL version, which can be executed directly in a MySQL client), `migrate-image-description.js` (add image-description fields and job table to an existing database), `migrate-comment-root-id.js` (add and backfill comment `root_id`), `migrate-ai-audit.js` (add AI audit fields, report `ai_status`, and `ai_audit_logs`), `migrate-media-urls.js` (migrate legacy media URLs to content-addressed paths), `migrate-drop-users-verified.js` (validate legacy verification data, then drop `users.verified`), `generate-data.js` (generate sample data), `update-sample-images.js` (refresh sample image links).
 
-Upgrading an existing database (image descriptions, comment `root_id`, AI audit):
+Upgrading an existing database (image descriptions, comment `root_id`, AI audit, removing `users.verified`):
 
 ```bash
 npm run migrate-image-description   # Image-description fields and job table
 npm run migrate-comment-root-id     # Comment root_id field/index and historical reply backfill (idempotent)
 npm run migrate-ai-audit            # AI audit summary fields, report ai_status, and ai_audit_logs (idempotent)
+npm run migrate-drop-users-verified -- --apply  # Validate, then drop legacy users.verified (omit --apply to preview)
 ```
 
 > `root_id` is required by the comment API: run `migrate-comment-root-id` before starting the new backend. In Docker, use `docker compose exec backend node scripts/migrate-comment-root-id.js`.
 >
 > AI audit endpoints depend on `migrate-ai-audit`; run it when enabling AI-assisted moderation on an existing database.
+>
+> Verification (`verified` / `verified_title`) is now derived from `user_verification`, and the backend no longer reads or writes `users.verified`. On an existing database, run `npm run migrate-drop-users-verified` first to preview the check. If users are reported with a legacy verified flag but no approved `user_verification` record, backfill the historical data with `migrate-audit-to-verification.js` or check it manually before running with `-- --apply` to drop the column (add `--force` only when you accept losing those legacy flags).
 
 ### 3. Frontend Configuration
 

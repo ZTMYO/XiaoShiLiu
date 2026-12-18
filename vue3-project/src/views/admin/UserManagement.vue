@@ -174,12 +174,8 @@ const userFormFields = [
     ], placeholder: '请选择学历'
   },
   { key: 'major', label: '专业', type: 'text', placeholder: '请输入专业' },
-  { key: 'interests', label: '兴趣爱好', type: 'interest-input', placeholder: '请输入兴趣爱好' },
-  { key: 'verified', label: '认证状态', type: 'radio', options: [
-    { value: 0, label: '无认证' },
-    { value: 1, label: '官方认证' },
-    { value: 2, label: '个人认证' }
-  ] }
+  { key: 'interests', label: '兴趣爱好', type: 'interest-input', placeholder: '请输入兴趣爱好' }
+  // 认证状态统一由「认证管理」维护，不再在用户编辑表单中直接修改
 ]
 
 // 编辑表单字段（使用通用表单字段）

@@ -900,6 +900,7 @@ const authorData = computed(() => {
     name: props.item.nickname || props.item.author || '匿名用户',
     avatar: props.item.user_avatar || props.item.avatar || getDefaultAvatar(userId),
     verified: props.item.verified || props.item.author_verified || 0,
+    verified_title: props.item.verified_title || props.item.author_verified_title || '',
     isFollowing: followState.followed,
     buttonType: followState.buttonType
   }
@@ -2014,7 +2015,9 @@ const getCommentUserHoverConfig = (comment) => {
       let userInfo = {
         avatar: comment.avatar || '',
         nickname: comment.username || `用户${userId}`,
-        bio: '还没有简介'
+        bio: '还没有简介',
+        verified: comment.verified || 0,
+        verified_title: comment.verified_title || ''
       }
 
       try {
@@ -2023,7 +2026,9 @@ const getCommentUserHoverConfig = (comment) => {
           userInfo = {
             avatar: userInfoResponse.data.avatar || comment.avatar || '',
             nickname: userInfoResponse.data.nickname || comment.username || `用户${userId}`,
-            bio: userInfoResponse.data.bio || '还没有简介'
+            bio: userInfoResponse.data.bio || '还没有简介',
+            verified: userInfoResponse.data.verified ?? 0,
+            verified_title: userInfoResponse.data.verified_title ?? ''
           }
         }
       } catch (error) {
@@ -2035,7 +2040,8 @@ const getCommentUserHoverConfig = (comment) => {
         avatar: userInfo.avatar,
         nickname: userInfo.nickname,
         bio: userInfo.bio,
-        verified: comment.verified || false,
+        verified: userInfo.verified,
+        verified_title: userInfo.verified_title,
         followCount: userStats.follow_count || 0,
         fansCount: userStats.fans_count || 0,
         likeAndCollectCount: userStats.likes_and_collects || 0,
@@ -2169,7 +2175,9 @@ const getAuthorUserHoverConfig = () => {
       let userInfo = {
         avatar: authorData.value.avatar || '',
         nickname: authorData.value.name || `用户${userId}`,
-        bio: '还没有简介'
+        bio: '还没有简介',
+        verified: authorData.value.verified || 0,
+        verified_title: authorData.value.verified_title || ''
       }
 
       try {
@@ -2178,7 +2186,9 @@ const getAuthorUserHoverConfig = () => {
           userInfo = {
             avatar: userInfoResponse.data.avatar || authorData.value.avatar || '',
             nickname: userInfoResponse.data.nickname || authorData.value.name || `用户${userId}`,
-            bio: userInfoResponse.data.bio || '还没有简介'
+            bio: userInfoResponse.data.bio || '还没有简介',
+            verified: userInfoResponse.data.verified ?? 0,
+            verified_title: userInfoResponse.data.verified_title ?? ''
           }
         }
       } catch (error) {
@@ -2190,7 +2200,8 @@ const getAuthorUserHoverConfig = () => {
         avatar: userInfo.avatar,
         nickname: userInfo.nickname,
         bio: userInfo.bio,
-        verified: authorData.value.verified || false,
+        verified: userInfo.verified,
+        verified_title: userInfo.verified_title,
         followCount: userStats.follow_count || 0,
         fansCount: userStats.fans_count || 0,
         likeAndCollectCount: userStats.likes_and_collects || 0,
@@ -2691,6 +2702,7 @@ const handleSendComment = async () => {
           username: response.data.nickname || '匿名用户',
           avatar: response.data.user_avatar || getDefaultAvatar(response.data.user_display_id || response.data.user_id),
           verified: response.data.verified || 0, // 认证状态
+          verified_title: response.data.verified_title || '', // 认证称号
           content: response.data.content,
           time: formatTime(response.data.created_at) || '刚刚',
           location: response.data.user_location || response.data.location || '',

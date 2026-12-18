@@ -1168,7 +1168,7 @@ const commentsCrudConfig = {
       const dataQuery = `
         SELECT c.id, c.content, c.parent_id, c.like_count, c.created_at, c.status, c.is_pinned,
                c.user_id, u.nickname, u.avatar as user_avatar, u.location as user_location,
-               u.verified, u.id as user_auto_id,
+               COALESCE(uv.type, 0) as verified, uv.title as verified_title, u.id as user_auto_id,
                c.ai_verdict, c.ai_risk, c.ai_confidence, c.ai_reason, c.ai_evidence, c.ai_reviewed_at,
                rep.id AS report_id, rep.reason AS report_reason,
                rep.detail AS report_detail, rep.handle_note AS report_handle_note,
@@ -1178,6 +1178,7 @@ const commentsCrudConfig = {
                p.id as post_id, p.title as post_title
         FROM comments c
         LEFT JOIN users u ON c.user_id = u.id
+        LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
         LEFT JOIN posts p ON c.post_id = p.id
         LEFT JOIN (
           SELECT r.target_id, r.id, r.reason, r.detail, r.handle_note,
@@ -2154,7 +2155,7 @@ const usersCrudConfig = {
   table: 'users',
   name: '用户',
   requiredFields: ['user_id', 'nickname'],
-  updateFields: ['user_id', 'nickname', 'avatar', 'bio', 'location', 'is_active', 'gender', 'zodiac_sign', 'mbti', 'education', 'major', 'interests', 'verified'],
+  updateFields: ['user_id', 'nickname', 'avatar', 'bio', 'location', 'is_active', 'gender', 'zodiac_sign', 'mbti', 'education', 'major', 'interests'],
   uniqueFields: ['user_id'],
   cascadeRules: [
     { table: 'posts', field: 'user_id' },
@@ -2298,11 +2299,14 @@ const usersCrudConfig = {
       // 获取数据（使用子查询只获取每个用户最新的封禁记录）
       const dataQuery = `
         SELECT u.*,
+               COALESCE(uv.type, 0) as verified,
+               uv.title as verified_title,
                COALESCE(ub.status, -1) as ban_status,
                ub.reason as ban_reason,
                ub.end_time as ban_end_time,
                ub.created_at as ban_created_at
         FROM users u
+        LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
         LEFT JOIN (
           SELECT user_id, status, reason, end_time, created_at
           FROM user_ban
@@ -2358,11 +2362,14 @@ const usersCrudConfig = {
 
       const [userResult] = await pool.execute(`
         SELECT u.*,
+               COALESCE(uv.type, 0) as verified,
+               uv.title as verified_title,
                COALESCE(ub.status, -1) as ban_status,
                ub.reason as ban_reason,
                ub.end_time as ban_end_time,
                ub.created_at as ban_created_at
         FROM users u
+        LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
         LEFT JOIN (
           SELECT user_id, status, reason, end_time, created_at
           FROM user_ban
@@ -3018,10 +3025,7 @@ router.put('/verification-audit/:id/approve', adminAuth, async (req, res) => {
       // 更新认证状态为通过 (1)
       await connection.execute('UPDATE user_verification SET status = 1 WHERE id = ?', [id])
 
-      // 根据认证类型更新用户的verified字段
-      // type: 1-官方认证, 2-个人认证
-      const verifiedValue = type === 1 ? 1 : (type === 2 ? 2 : 0)
-      await connection.execute('UPDATE users SET verified = ? WHERE id = ?', [verifiedValue, user_id])
+      // 认证标识由接口从 user_verification 表派生，无需再同步 users 表
 
       // 更新audit表中的审核记录
       await connection.execute(
@@ -3077,8 +3081,7 @@ router.put('/verification-audit/:id/reject', adminAuth, async (req, res) => {
       // 更新认证状态为拒绝 (2)
       await connection.execute('UPDATE user_verification SET status = 2 WHERE id = ?', [id])
 
-      // 拒绝认证申请时，将用户的verified字段设置为0（未认证）
-      await connection.execute('UPDATE users SET verified = 0 WHERE id = ?', [user_id])
+      // 认证标识由接口从 user_verification 表派生，拒绝后自动变为未认证
 
       // 更新audit表中的审核记录
       await connection.execute(

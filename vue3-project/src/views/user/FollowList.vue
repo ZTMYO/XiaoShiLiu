@@ -116,6 +116,8 @@ async function loadUserList(type) {
           userId: user.user_id,
           user_id: user.user_id,
           avatar: user.avatar,
+          verified: user.verified || 0,
+          verified_title: user.verified_title || '',
           followers: user.fans_count || 0,
           post_count: user.post_count || 0,
           isFollowing: user.isFollowing || false,

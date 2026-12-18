@@ -174,9 +174,10 @@ router.post('/', authenticateToken, async (req, res) => {
 
     // 获取刚创建的评论的完整信息
     const [commentRows] = await pool.execute(
-      `SELECT c.*, u.nickname, u.avatar as user_avatar, u.id as user_auto_id, u.user_id as user_display_id, u.location as user_location, u.verified
+      `SELECT c.*, u.nickname, u.avatar as user_avatar, u.id as user_auto_id, u.user_id as user_display_id, u.location as user_location, COALESCE(uv.type, 0) as verified, uv.title as verified_title
        FROM comments c
        LEFT JOIN users u ON c.user_id = u.id
+       LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
        WHERE c.id = ?`,
       [commentId.toString()]
     );
@@ -221,10 +222,11 @@ router.get('/:id/replies', optionalAuth, async (req, res) => {
     }
     // 获取根评论下的所有回复（所有层级扁平化），他人只看已过审，本人可看自己的待审/未过审
     const [rows] = await pool.execute(
-      `SELECT c.*, u.nickname, u.avatar as user_avatar, u.id as user_auto_id, u.user_id as user_display_id, u.location as user_location, u.verified,
+      `SELECT c.*, u.nickname, u.avatar as user_avatar, u.id as user_auto_id, u.user_id as user_display_id, u.location as user_location, COALESCE(uv.type, 0) as verified, uv.title as verified_title,
               pu.nickname as reply_to_nickname
        FROM comments c
        LEFT JOIN users u ON c.user_id = u.id
+       LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
        LEFT JOIN comments pc ON c.parent_id = pc.id
        LEFT JOIN users pu ON pc.user_id = pu.id
        WHERE c.root_id = ?

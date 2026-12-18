@@ -115,19 +115,22 @@ npm run generate-data  # 生成示例資料（可選）
 npm start              # 啟動服務，預設 http://localhost:3001
 ```
 
-> 資料庫相關腳本都在 `express-project/scripts/` 下：`init-database.js`（建庫建表）、`init-database.sql`（純 SQL 版，可直接在 MySQL 用戶端執行）、`migrate-image-description.js`（已有庫補圖片描述欄位與任務表）、`migrate-comment-root-id.js`（已有庫補評論 `root_id` 並回填歷史回覆）、`migrate-ai-audit.js`（已有庫補 AI 審核欄位、檢舉 `ai_status` 與 `ai_audit_logs`）、`migrate-media-urls.js`（舊媒體位址遷移到內容尋址路徑）、`generate-data.js`（生成示例資料）、`update-sample-images.js`（更新示例圖連結）。
+> 資料庫相關腳本都在 `express-project/scripts/` 下：`init-database.js`（建庫建表）、`init-database.sql`（純 SQL 版，可直接在 MySQL 用戶端執行）、`migrate-image-description.js`（已有庫補圖片描述欄位與任務表）、`migrate-comment-root-id.js`（已有庫補評論 `root_id` 並回填歷史回覆）、`migrate-ai-audit.js`（已有庫補 AI 審核欄位、檢舉 `ai_status` 與 `ai_audit_logs`）、`migrate-media-urls.js`（舊媒體位址遷移到內容尋址路徑）、`migrate-drop-users-verified.js`（校驗歷史認證資料後刪除 `users.verified` 欄位）、`generate-data.js`（生成示例資料）、`update-sample-images.js`（更新示例圖連結）。
 
-已有資料庫升級（圖片描述、評論 `root_id`、AI 審核）：
+已有資料庫升級（圖片描述、評論 `root_id`、AI 審核、移除 `users.verified`）：
 
 ```bash
 npm run migrate-image-description   # 圖片描述欄位與任務表
 npm run migrate-comment-root-id     # 評論 root_id 欄位、索引並回填歷史回覆（冪等）
 npm run migrate-ai-audit            # AI 審核摘要欄位、檢舉 ai_status 與 ai_audit_logs（冪等）
+npm run migrate-drop-users-verified -- --apply  # 校驗後刪除遺留的 users.verified 欄位（不加 --apply 只預覽）
 ```
 
 > 評論 `root_id` 是評論接口的必需欄位：升級已有資料庫時，務必先執行 `migrate-comment-root-id`，再啟動新版後端；Docker 部署對應命令為 `docker compose exec backend node scripts/migrate-comment-root-id.js`。
 >
 > AI 審核相關接口依賴 `migrate-ai-audit`；已有資料庫啟用 AI 輔助審核時再執行該遷移。
+>
+> 認證狀態（`verified` / `verified_title`）已統一由 `user_verification` 表派生，後端不再讀寫 `users.verified`。升級已有資料庫時先執行 `npm run migrate-drop-users-verified` 預覽校驗結果；若提示存在「舊欄位已認證但 user_verification 無已通過記錄」的用戶，先執行 `migrate-audit-to-verification.js` 回填歷史認證資料或人工核對，確認無誤後再加 `-- --apply` 刪除舊欄位（確認放棄這些遺留標識時可加 `--force`）。
 
 ### 3. 前端配置
 

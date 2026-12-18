@@ -18,7 +18,8 @@ router.get('/comments', authenticateToken, async (req, res) => {
              u.nickname as from_nickname, 
              u.avatar as from_avatar, 
              u.user_id as from_user_id,
-             u.verified as from_verified,
+             COALESCE(uv.type, 0) as from_verified,
+             uv.title as from_verified_title,
              p.title as post_title,
              p.type as post_type,
              p.user_id as post_author_id,
@@ -42,6 +43,7 @@ router.get('/comments', authenticateToken, async (req, res) => {
              END as parent_comment_content
       FROM notifications n
       LEFT JOIN users u ON n.sender_id = u.id
+      LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
       LEFT JOIN posts p ON n.target_id = p.id
       LEFT JOIN comments c ON n.comment_id = c.id
       WHERE n.user_id = ? AND n.type IN (4, 5, 7, 8)
@@ -90,7 +92,8 @@ router.get('/likes', authenticateToken, async (req, res) => {
              u.nickname as from_nickname, 
              u.avatar as from_avatar, 
              u.user_id as from_user_id,
-             u.verified as from_verified,
+             COALESCE(uv.type, 0) as from_verified,
+             uv.title as from_verified_title,
              p.title as post_title,
              p.type as post_type,
              p.user_id as post_author_id,
@@ -109,6 +112,7 @@ router.get('/likes', authenticateToken, async (req, res) => {
              END as comment_id
       FROM notifications n
       LEFT JOIN users u ON n.sender_id = u.id
+      LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
       LEFT JOIN posts p ON n.target_id = p.id
       WHERE n.user_id = ? AND n.type IN (1, 2)
       ORDER BY n.created_at DESC LIMIT ? OFFSET ?
@@ -156,9 +160,11 @@ router.get('/follows', authenticateToken, async (req, res) => {
              u.nickname as from_nickname, 
              u.avatar as from_avatar, 
              u.user_id as from_user_id,
-             u.verified as from_verified
+             COALESCE(uv.type, 0) as from_verified,
+             uv.title as from_verified_title
       FROM notifications n
       LEFT JOIN users u ON n.sender_id = u.id
+      LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
       WHERE n.user_id = ? AND n.type = 6
       ORDER BY n.created_at DESC LIMIT ? OFFSET ?
     `;
@@ -205,7 +211,8 @@ router.get('/collections', authenticateToken, async (req, res) => {
              u.nickname as from_nickname, 
              u.avatar as from_avatar, 
              u.user_id as from_user_id,
-             u.verified as from_verified,
+             COALESCE(uv.type, 0) as from_verified,
+             uv.title as from_verified_title,
              p.title as post_title,
              p.type as post_type,
              CASE 
@@ -214,6 +221,7 @@ router.get('/collections', authenticateToken, async (req, res) => {
              END as post_image
       FROM notifications n
       LEFT JOIN users u ON n.sender_id = u.id
+      LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
       LEFT JOIN posts p ON n.target_id = p.id
       WHERE n.user_id = ? AND n.type = 3
       ORDER BY n.created_at DESC LIMIT ? OFFSET ?
@@ -262,9 +270,11 @@ router.get('/', authenticateToken, async (req, res) => {
              u.nickname as from_nickname, 
              u.avatar as from_avatar, 
              u.user_id as from_user_id,
-             u.verified
+             COALESCE(uv.type, 0) as verified,
+             uv.title as verified_title
       FROM notifications n
       LEFT JOIN users u ON n.sender_id = u.id
+      LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
       WHERE n.user_id = ?
     `;
     let queryParams = [userId.toString()];
