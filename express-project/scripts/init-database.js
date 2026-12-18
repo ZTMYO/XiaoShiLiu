@@ -449,8 +449,8 @@ class DatabaseInitializer {
       CREATE TABLE IF NOT EXISTS \`user_sessions\` (
         \`id\` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '会话ID',
         \`user_id\` bigint(20) NOT NULL COMMENT '用户ID',
-        \`token\` varchar(255) NOT NULL COMMENT '访问令牌',
-        \`refresh_token\` varchar(255) DEFAULT NULL COMMENT '刷新令牌',
+        \`token\` varchar(512) NOT NULL COMMENT '访问令牌',
+        \`refresh_token\` varchar(512) DEFAULT NULL COMMENT '刷新令牌',
         \`expires_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '过期时间',
         \`user_agent\` text DEFAULT NULL COMMENT '用户代理',
         \`is_active\` tinyint(1) DEFAULT 1 COMMENT '是否激活',
@@ -473,8 +473,8 @@ class DatabaseInitializer {
       CREATE TABLE IF NOT EXISTS \`admin_sessions\` (
         \`id\` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '会话ID',
         \`admin_id\` bigint(20) NOT NULL COMMENT '管理员ID',
-        \`token\` varchar(255) NOT NULL COMMENT '访问令牌',
-        \`refresh_token\` varchar(255) DEFAULT NULL COMMENT '刷新令牌',
+        \`token\` varchar(512) NOT NULL COMMENT '访问令牌',
+        \`refresh_token\` varchar(512) DEFAULT NULL COMMENT '刷新令牌',
         \`expires_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '过期时间',
         \`user_agent\` text DEFAULT NULL COMMENT '用户代理',
         \`is_active\` tinyint(1) DEFAULT 1 COMMENT '是否激活',

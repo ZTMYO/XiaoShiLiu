@@ -109,6 +109,7 @@ express-project/
 | `local-sensitive-word-check.js` | 扫描笔记与评论中的违规词 |
 | `migrate-audit-to-verification.js` | 将 audit 表中的认证数据迁移到 user_verification |
 | `migrate-drop-users-verified.js` | 校验历史认证数据后删除 `users.verified` 字段（默认预览，`--apply` 执行）；认证状态改由 `user_verification` 派生 |
+| `migrate-widen-session-tokens.js` | 将已有库 `user_sessions`、`admin_sessions` 的 `token`、`refresh_token` 字段扩为 `VARCHAR(512)`（默认预览，`--apply` 执行，幂等） |
 | `违规词库.txt` | `local-sensitive-word-check.js` 加载的违规词词库 |
 
 ## 前端页面与路由
