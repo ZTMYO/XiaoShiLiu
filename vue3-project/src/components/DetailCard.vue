@@ -140,9 +140,9 @@
               </video>
             </div>
             <!-- 图片轮播（图文笔记） -->
-            <div v-else-if="imageList && imageList.length > 0" class="mobile-image-container">
-              <div class="mobile-image-slider" :style="{ transform: `translateX(-${currentImageIndex * 100}%)` }"
-                @touchstart="handleTouchStart" @touchmove="handleTouchMove" @touchend="handleTouchEnd">
+            <div v-else-if="imageList && imageList.length > 0" class="mobile-image-container"
+              @touchstart="handleTouchStart" @touchmove="handleTouchMove" @touchend="handleTouchEnd">
+              <div class="mobile-image-slider" :style="{ transform: `translateX(-${currentImageIndex * 100}%)` }">
                 <img v-for="(image, index) in imageList" :key="index" 
                   :src="showContent ? displaySrc(image) : (index === 0 ? displaySrc(props.item.image) : '')" 
                   :alt="`图片 ${index + 1}`"
