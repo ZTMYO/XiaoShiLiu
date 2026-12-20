@@ -135,7 +135,7 @@ async function loadUserList(type) {
       userLists.value[type] = []
     }
   } catch (error) {
-    console.error(`加载${type}列表失败:`, error)
+    console.error('加载%s列表失败:', type, error)
     userLists.value[type] = []
   } finally {
     loading.value = false

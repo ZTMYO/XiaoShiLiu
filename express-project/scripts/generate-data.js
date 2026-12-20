@@ -3,6 +3,7 @@ const config = require('../config/config');
 const { pool } = config;
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 
 // 模拟数据生成器
@@ -258,13 +259,13 @@ class DataGenerator {
   }
 
   generateRandomImageUrl() {
-    const randomIndex = Math.floor(Math.random() * this.imageLinks.length);
+    const randomIndex = crypto.randomInt(this.imageLinks.length);
     return this.imageLinks[randomIndex];
   }
 
   //生成随机头像URL
   generateRandomAvatarUrl() {
-    const randomIndex = Math.floor(Math.random() * this.avatarLinks.length);
+    const randomIndex = crypto.randomInt(this.avatarLinks.length);
     return this.avatarLinks[randomIndex];
   }
 
@@ -418,6 +419,16 @@ class DataGenerator {
     console.log(`     已插入 ${follows.length} 个关注关系并更新用户统计`);
   }
 
+  // Fisher-Yates 洗牌：返回打乱后的新数组，不修改原数组
+  shuffle(items) {
+    const result = [...items];
+    for (let i = result.length - 1; i > 0; i--) {
+      const j = crypto.randomInt(i + 1);
+      [result[i], result[j]] = [result[j], result[i]];
+    }
+    return result;
+  }
+
   //生成随机用户数据
   generateUsers(count = 50) {
     const users = [];
@@ -484,34 +495,30 @@ class DataGenerator {
 
     for (let i = 0; i < count; i++) {
       // 随机生成兴趣（2-5个）
-      const userInterests = [];
-      const interestCount = Math.floor(Math.random() * 4) + 2; // 2-5个兴趣
-      const shuffledInterests = [...interestOptions].sort(() => 0.5 - Math.random());
-      for (let j = 0; j < interestCount; j++) {
-        userInterests.push(shuffledInterests[j]);
-      }
+      const interestCount = crypto.randomInt(4) + 2; // 2-5个兴趣
+      const userInterests = this.shuffle(interestOptions).slice(0, interestCount);
 
       const user = {
         user_id: `user${String(i + 1).padStart(3, '0')}`, // 小石榴号，字符串格式
         password: '123456', // 使用明文密码
         nickname: this.usernames[i], // 按顺序使用usernames数组，不重复
         avatar: this.generateRandomAvatarUrl(),
-        bio: bios[Math.floor(Math.random() * bios.length)],
+        bio: bios[crypto.randomInt(bios.length)],
         location: this.locations[i], // 按顺序使用locations数组，不重复
-        follow_count: Math.floor(Math.random() * 500),
-        fans_count: Math.floor(Math.random() * 1000),
-        like_count: Math.floor(Math.random() * 5000),
+        follow_count: crypto.randomInt(500),
+        fans_count: crypto.randomInt(1000),
+        like_count: crypto.randomInt(5000),
         is_active: 1, // 添加is_active字段
-        last_login_at: new Date(Date.now() - Math.floor(Math.random() * 30 * 24 * 60 * 60 * 1000)), // 添加last_login_at字段（随机30天内）
+        last_login_at: new Date(Date.now() - crypto.randomInt(30 * 24 * 60 * 60 * 1000)), // 添加last_login_at字段（随机30天内）
         // 添加email字段，使用user_id和随机域名组合
         email: `user${String(i + 1).padStart(3, '0')}@example.com`,
         // 6大信息字段（70%概率填写，30%概率为空）
-        gender: Math.random() > 0.3 ? genders[Math.floor(Math.random() * genders.length)] : null,
-        zodiac_sign: Math.random() > 0.3 ? zodiacSigns[Math.floor(Math.random() * zodiacSigns.length)] : null,
-        mbti: Math.random() > 0.3 ? mbtiTypes[Math.floor(Math.random() * mbtiTypes.length)] : null,
-        education: Math.random() > 0.3 ? educations[Math.floor(Math.random() * educations.length)] : null,
-        major: Math.random() > 0.3 ? majors[Math.floor(Math.random() * majors.length)] : null,
-        interests: Math.random() > 0.3 ? JSON.stringify(userInterests) : null
+        gender: crypto.randomInt(10) >= 3 ? genders[crypto.randomInt(genders.length)] : null,
+        zodiac_sign: crypto.randomInt(10) >= 3 ? zodiacSigns[crypto.randomInt(zodiacSigns.length)] : null,
+        mbti: crypto.randomInt(10) >= 3 ? mbtiTypes[crypto.randomInt(mbtiTypes.length)] : null,
+        education: crypto.randomInt(10) >= 3 ? educations[crypto.randomInt(educations.length)] : null,
+        major: crypto.randomInt(10) >= 3 ? majors[crypto.randomInt(majors.length)] : null,
+        interests: crypto.randomInt(10) >= 3 ? JSON.stringify(userInterests) : null
       };
       users.push(user);
     }
@@ -529,7 +536,7 @@ class DataGenerator {
     const uniqueTags = [...new Set(allTags)];
     return uniqueTags.map(tag => ({
       name: tag,
-      use_count: Math.floor(Math.random() * 200) + 10
+      use_count: crypto.randomInt(200) + 10
     }));
   }
 
@@ -537,20 +544,20 @@ class DataGenerator {
   generatePosts(userCount, count = 200) {
     const posts = [];
     for (let i = 0; i < count; i++) {
-      const categoryIndex = Math.floor(Math.random() * this.categories.length);
+      const categoryIndex = crypto.randomInt(this.categories.length);
       const category = this.categories[categoryIndex];
       const categoryInfo = this.categoryData[category];
 
       const post = {
-        user_id: Math.floor(Math.random() * userCount) + 1,
-        title: categoryInfo.titles[Math.floor(Math.random() * categoryInfo.titles.length)],
-        content: categoryInfo.contents[Math.floor(Math.random() * categoryInfo.contents.length)],
+        user_id: crypto.randomInt(userCount) + 1,
+        title: categoryInfo.titles[crypto.randomInt(categoryInfo.titles.length)],
+        content: categoryInfo.contents[crypto.randomInt(categoryInfo.contents.length)],
         category_id: categoryIndex + 1, // 使用分类ID（从1开始）
         status: 0, // 默认状态为审核提供
-        view_count: Math.floor(Math.random() * 10000),
-        like_count: Math.floor(Math.random() * 500),
-        collect_count: Math.floor(Math.random() * 100),
-        comment_count: Math.floor(Math.random() * 50)
+        view_count: crypto.randomInt(10000),
+        like_count: crypto.randomInt(500),
+        collect_count: crypto.randomInt(100),
+        comment_count: crypto.randomInt(50)
       };
       posts.push(post);
     }
@@ -561,7 +568,7 @@ class DataGenerator {
   generatePostImages(postCount, maxImagesPerPost = 5) {
     const images = [];
     for (let postId = 1; postId <= postCount; postId++) {
-      const imageCount = Math.floor(Math.random() * maxImagesPerPost) + 1;
+      const imageCount = crypto.randomInt(maxImagesPerPost) + 1;
       for (let i = 0; i < imageCount; i++) {
         images.push({
           post_id: postId,
@@ -580,8 +587,8 @@ class DataGenerator {
     for (let i = 0; i < count; i++) {
       let follower_id, following_id;
       do {
-        follower_id = Math.floor(Math.random() * userCount) + 1;
-        following_id = Math.floor(Math.random() * userCount) + 1;
+        follower_id = crypto.randomInt(userCount) + 1;
+        following_id = crypto.randomInt(userCount) + 1;
       } while (follower_id === following_id || used.has(`${follower_id}-${following_id}`));
 
       used.add(`${follower_id}-${following_id}`);
@@ -597,16 +604,16 @@ class DataGenerator {
 
     for (let i = 0; i < count; i++) {
       let user_id, target_id;
-      const target_type = Math.random() > 0.8 ? 2 : 1; // 80%点赞笔记，20%点赞评论
+      const target_type = crypto.randomInt(10) >= 8 ? 2 : 1; // 80%点赞笔记，20%点赞评论
 
       do {
-        user_id = Math.floor(Math.random() * userCount) + 1;
+        user_id = crypto.randomInt(userCount) + 1;
         if (target_type === 1) {
           // 点赞笔记
-          target_id = Math.floor(Math.random() * postCount) + 1;
+          target_id = crypto.randomInt(postCount) + 1;
         } else {
           // 点赞评论
-          target_id = Math.floor(Math.random() * commentCount) + 1;
+          target_id = crypto.randomInt(commentCount) + 1;
         }
       } while (used.has(`${user_id}-${target_type}-${target_id}`));
 
@@ -624,8 +631,8 @@ class DataGenerator {
     for (let i = 0; i < count; i++) {
       let user_id, post_id;
       do {
-        user_id = Math.floor(Math.random() * userCount) + 1;
-        post_id = Math.floor(Math.random() * postCount) + 1;
+        user_id = crypto.randomInt(userCount) + 1;
+        post_id = crypto.randomInt(postCount) + 1;
       } while (used.has(`${user_id}-${post_id}`));
 
       used.add(`${user_id}-${post_id}`);
@@ -706,7 +713,7 @@ class DataGenerator {
     const commentsByPost = {};
 
     for (let i = 0; i < count; i++) {
-      const postId = Math.floor(Math.random() * postCount) + 1;
+      const postId = crypto.randomInt(postCount) + 1;
 
       // 初始化该笔记的评论数组
       if (!commentsByPost[postId]) {
@@ -718,9 +725,9 @@ class DataGenerator {
       let rootId = null;
 
       // 30%的概率生成回复评论，且该笔记下必须已有评论
-      if (existingCommentsForPost.length > 0 && Math.random() > 0.7) {
+      if (existingCommentsForPost.length > 0 && crypto.randomInt(10) >= 7) {
         // 随机选择该笔记下的一个已存在评论作为父评论
-        const randomIndex = Math.floor(Math.random() * existingCommentsForPost.length);
+        const randomIndex = crypto.randomInt(existingCommentsForPost.length);
         const parentComment = existingCommentsForPost[randomIndex];
         parentId = parentComment.id;
         // 父评论可能是回复，root_id 统一指向所属顶级评论
@@ -730,29 +737,29 @@ class DataGenerator {
       let content;
 
       // 15%的概率生成带@用户的评论
-      if (Math.random() < 0.15) {
+      if (crypto.randomInt(100) < 15) {
         // 随机选择一个用户进行@
-        const mentionedUserIndex = Math.floor(Math.random() * userCount);
+        const mentionedUserIndex = crypto.randomInt(userCount);
         const mentionedUser = users[mentionedUserIndex];
         const mentionedUserDisplayId = mentionedUser.user_id;
         const mentionedNickname = mentionedUser.nickname;
-        const mentionText = mentionCommentTemplates[Math.floor(Math.random() * mentionCommentTemplates.length)];
+        const mentionText = mentionCommentTemplates[crypto.randomInt(mentionCommentTemplates.length)];
 
         //生成HTML格式的@用户评论
         content = `<a href="/user/${mentionedUserDisplayId}" data-user-id="${mentionedUserDisplayId}" class="mention-link" contenteditable="false">@${mentionedNickname}</a>${mentionText}`;
       } else {
         //生成普通评论
-        content = commentTexts[Math.floor(Math.random() * commentTexts.length)];
+        content = commentTexts[crypto.randomInt(commentTexts.length)];
       }
 
       const comment = {
         id: i + 1, // 临时ID，用于生成过程中的引用
         post_id: postId,
-        user_id: Math.floor(Math.random() * userCount) + 1,
+        user_id: crypto.randomInt(userCount) + 1,
         parent_id: parentId,
         root_id: rootId,
         content: content,
-        like_count: Math.floor(Math.random() * 20)
+        like_count: crypto.randomInt(20)
       };
 
       // 添加到对应笔记的评论列表中
@@ -815,36 +822,36 @@ class DataGenerator {
     // 真实的中国公网IP地址段
     const ipRanges = [
       // 中国电信
-      () => `59.${Math.floor(Math.random() * 64) + 32}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`, // 59.32.0.0/11
-      () => `61.${Math.floor(Math.random() * 64) + 128}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`, // 61.128.0.0/10
-      () => `114.${Math.floor(Math.random() * 64) + 80}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`, // 114.80.0.0/12
-      () => `183.${Math.floor(Math.random() * 64) + 192}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`, // 183.192.0.0/10
+      () => `59.${crypto.randomInt(64) + 32}.${crypto.randomInt(255)}.${crypto.randomInt(255)}`, // 59.32.0.0/11
+      () => `61.${crypto.randomInt(64) + 128}.${crypto.randomInt(255)}.${crypto.randomInt(255)}`, // 61.128.0.0/10
+      () => `114.${crypto.randomInt(64) + 80}.${crypto.randomInt(255)}.${crypto.randomInt(255)}`, // 114.80.0.0/12
+      () => `183.${crypto.randomInt(64) + 192}.${crypto.randomInt(255)}.${crypto.randomInt(255)}`, // 183.192.0.0/10
 
       // 中国联通
-      () => `123.${Math.floor(Math.random() * 128) + 112}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`, // 123.112.0.0/12
-      () => `125.${Math.floor(Math.random() * 64) + 64}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`, // 125.64.0.0/11
-      () => `221.${Math.floor(Math.random() * 32) + 192}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`, // 221.192.0.0/11
+      () => `123.${crypto.randomInt(128) + 112}.${crypto.randomInt(255)}.${crypto.randomInt(255)}`, // 123.112.0.0/12
+      () => `125.${crypto.randomInt(64) + 64}.${crypto.randomInt(255)}.${crypto.randomInt(255)}`, // 125.64.0.0/11
+      () => `221.${crypto.randomInt(32) + 192}.${crypto.randomInt(255)}.${crypto.randomInt(255)}`, // 221.192.0.0/11
 
       // 中国移动
-      () => `117.${Math.floor(Math.random() * 64) + 128}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`, // 117.128.0.0/10
-      () => `223.${Math.floor(Math.random() * 64) + 64}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`, // 223.64.0.0/10
+      () => `117.${crypto.randomInt(64) + 128}.${crypto.randomInt(255)}.${crypto.randomInt(255)}`, // 117.128.0.0/10
+      () => `223.${crypto.randomInt(64) + 64}.${crypto.randomInt(255)}.${crypto.randomInt(255)}`, // 223.64.0.0/10
 
       // 其他中国ISP
-      () => `101.${Math.floor(Math.random() * 64) + 64}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`, // 101.64.0.0/11
-      () => `106.${Math.floor(Math.random() * 64) + 80}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`, // 106.80.0.0/12
-      () => `112.${Math.floor(Math.random() * 64) + 64}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`, // 112.64.0.0/11
-      () => `119.${Math.floor(Math.random() * 64) + 128}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}` // 119.128.0.0/11
+      () => `101.${crypto.randomInt(64) + 64}.${crypto.randomInt(255)}.${crypto.randomInt(255)}`, // 101.64.0.0/11
+      () => `106.${crypto.randomInt(64) + 80}.${crypto.randomInt(255)}.${crypto.randomInt(255)}`, // 106.80.0.0/12
+      () => `112.${crypto.randomInt(64) + 64}.${crypto.randomInt(255)}.${crypto.randomInt(255)}`, // 112.64.0.0/11
+      () => `119.${crypto.randomInt(64) + 128}.${crypto.randomInt(255)}.${crypto.randomInt(255)}` // 119.128.0.0/11
     ];
 
     // 为每个用户生成一条session记录
     for (let userId = 1; userId <= userCount; userId++) {
       const session = {
         user_id: userId,
-        token: `token_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-        refresh_token: `refresh_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        token: `token_${Date.now()}_${crypto.randomBytes(16).toString('hex')}`,
+        refresh_token: `refresh_${Date.now()}_${crypto.randomBytes(16).toString('hex')}`,
         expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7天后过期
-        user_agent: userAgents[Math.floor(Math.random() * userAgents.length)],
-        is_active: Math.random() > 0.2 ? 1 : 0 // 80%活跃
+        user_agent: userAgents[crypto.randomInt(userAgents.length)],
+        is_active: crypto.randomInt(10) >= 2 ? 1 : 0 // 80%活跃
       };
       sessions.push(session);
     }
@@ -1021,12 +1028,12 @@ class DataGenerator {
       }
 
       for (let postId = 1; postId <= posts.length; postId++) {
-        const tagCount = Math.floor(Math.random() * 3) + 1;
+        const tagCount = crypto.randomInt(3) + 1;
         const usedTags = new Set();
         for (let i = 0; i < tagCount; i++) {
           let tagId;
           do {
-            tagId = Math.floor(Math.random() * tags.length) + 1;
+            tagId = crypto.randomInt(tags.length) + 1;
           } while (usedTags.has(tagId));
           usedTags.add(tagId);
 
@@ -1072,7 +1079,7 @@ class DataGenerator {
               like.user_id,
               like.target_id
             );
-            notificationData.is_read = Math.random() > 0.4 ? 1 : 0;
+            notificationData.is_read = crypto.randomInt(10) >= 4 ? 1 : 0;
             notifications.push(notificationData);
           }
         } else if (like.target_type === 2) { // 点赞评论
@@ -1085,7 +1092,7 @@ class DataGenerator {
               comment.post_id, // 使用笔记ID便于跳转
               comment.id // 关联具体评论
             );
-            notificationData.is_read = Math.random() > 0.4 ? 1 : 0;
+            notificationData.is_read = crypto.randomInt(10) >= 4 ? 1 : 0;
             notifications.push(notificationData);
           }
         }
@@ -1113,7 +1120,7 @@ class DataGenerator {
                     comment.post_id,
                     comment.id
                   );
-                  notificationData.is_read = Math.random() > 0.4 ? 1 : 0;
+                  notificationData.is_read = crypto.randomInt(10) >= 4 ? 1 : 0;
                   notifications.push(notificationData);
                 }
               }
@@ -1131,7 +1138,7 @@ class DataGenerator {
               comment.post_id,
               comment.id // 关联具体回复评论
             );
-            notificationData.is_read = Math.random() > 0.4 ? 1 : 0;
+            notificationData.is_read = crypto.randomInt(10) >= 4 ? 1 : 0;
             notifications.push(notificationData);
           }
         } else {
@@ -1144,7 +1151,7 @@ class DataGenerator {
               comment.post_id,
               comment.id // 关联具体评论
             );
-            notificationData.is_read = Math.random() > 0.4 ? 1 : 0;
+            notificationData.is_read = crypto.randomInt(10) >= 4 ? 1 : 0;
             notifications.push(notificationData);
           }
         }
@@ -1156,7 +1163,7 @@ class DataGenerator {
           follow.following_id,
           follow.follower_id
         );
-        notificationData.is_read = Math.random() > 0.4 ? 1 : 0;
+        notificationData.is_read = crypto.randomInt(10) >= 4 ? 1 : 0;
         notifications.push(notificationData);
       }
 
@@ -1169,7 +1176,7 @@ class DataGenerator {
             collection.user_id,
             collection.post_id
           );
-          notificationData.is_read = Math.random() > 0.4 ? 1 : 0;
+          notificationData.is_read = crypto.randomInt(10) >= 4 ? 1 : 0;
           notifications.push(notificationData);
         }
       }
