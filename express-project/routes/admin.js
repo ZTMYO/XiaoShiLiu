@@ -6,9 +6,9 @@ const { createCrudHandlers, createAdminListRoute } = require('../middleware/crud
 const { recordExists } = require('../utils/dbHelper')
 const { adminAuth } = require('../middleware/auth')
 const {
+  validateUserExists,
   validateLikeOrFavoriteData,
-  validateFollowData,
-  validateNotificationData
+  validateFollowData
 } = require('../utils/validationHelpers')
 const { extractMentionedUsers, hasMentions } = require('../utils/mentionParser')
 const NotificationHelper = require('../utils/notificationHelper')
@@ -1425,8 +1425,28 @@ const likesCrudConfig = {
     return { isValid: true }
   },
 
-  beforeUpdate: async (data) => {
-    await validateLikeOrFavoriteData(data)
+  beforeUpdate: async (data, id) => {
+    // 获取当前记录的用户ID（updateData 只含 updateFields，不含 user_id）
+    const { pool } = require('../config/config')
+    const [current] = await pool.execute(
+      'SELECT user_id, target_type, target_id FROM likes WHERE id = ?',
+      [String(id)]
+    )
+    if (current.length === 0) {
+      return {
+        isValid: false,
+        message: '点赞记录不存在',
+        code: RESPONSE_CODES.NOT_FOUND
+      }
+    }
+
+    const updateData = {
+      user_id: current[0].user_id,
+      target_type: data.target_type ?? current[0].target_type,
+      target_id: data.target_id ?? current[0].target_id
+    }
+    await validateLikeOrFavoriteData(updateData)
+
     return { isValid: true }
   },
 
@@ -1954,7 +1974,7 @@ const sessionsCrudConfig = {
 
   // 自定义创建前验证
   beforeCreate: async (data) => {
-    await validateNotificationData(data)
+    await validateUserExists(data.user_id)
 
     // 生成refresh_token
     const crypto = require('crypto')
@@ -2663,7 +2683,6 @@ const adminsCrudConfig = {
   },
   allowedSortFields: ['username', 'created_at'],
   defaultOrderBy: 'created_at DESC',
-  primaryKey: 'username', // 使用username作为主键
 
   // 创建前的自定义处理
   beforeCreate: async (data) => {

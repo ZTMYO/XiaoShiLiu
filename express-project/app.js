@@ -124,8 +124,12 @@ app.use('/api/system', docsRoutes);
 
 // 错误处理中间件
 app.use((err, req, res, next) => {
-  console.error('服务器错误:', err);
-  res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ code: RESPONSE_CODES.ERROR, message: '服务器内部错误' });
+  const status = err.status || err.statusCode || 500;
+  if (status >= 500) console.error('服务器错误:', err);
+  res.status(status).json({
+    code: status,
+    message: status >= 500 ? '服务器内部错误' : err.message
+  });
 });
 
 // 404 处理

@@ -779,13 +779,6 @@ const handleAnimationEnd = (event) => {
       // 打开动画结束
       isAnimating.value = false
       showContent.value = true
-      
-      // 模态框模式下，动画结束后调整padding（确保DOM完全渲染）
-      if (!props.pageMode) {
-        nextTick(() => {
-          adjustMobilePadding()
-        })
-      }
     }
   }
 }
@@ -796,12 +789,6 @@ onMounted(() => {
   setTimeout(() => {
     if (!showContent.value) {
       showContent.value = true
-      // pageMode 下，确保内容显示后立即调整padding
-      if (props.pageMode) {
-        nextTick(() => {
-          adjustMobilePadding()
-        })
-      }
     }
   }, 400) // 与动画时长一致
 })
@@ -2877,14 +2864,8 @@ const fetchPostDetail = async () => {
 
 const windowWidth = ref(window.innerWidth)
 
-// 移动端使用 sticky 定位，无需动态调整 padding
-const adjustMobilePadding = () => {
-  return
-}
-
 const handleResize = () => {
   windowWidth.value = window.innerWidth
-  adjustMobilePadding()
 }
 
 // 键盘快捷键处理
@@ -2960,36 +2941,14 @@ onMounted(async () => {
     }
   }
 
-  if (window.innerWidth <= 768) {
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', adjustMobilePadding)
-      window.visualViewport.addEventListener('scroll', adjustMobilePadding)
-    }
-    
-    if (scrollableContent.value) {
-      scrollableContent.value.addEventListener('scroll', handleScroll, { passive: true })
-      scrollableContent.value.addEventListener('scroll', adjustMobilePadding)
-      
-      const cleanupScroll = () => {
-        if (scrollableContent.value) {
-          scrollableContent.value.removeEventListener('scroll', handleScroll)
-          scrollableContent.value.removeEventListener('scroll', adjustMobilePadding)
-        }
+  // 监听scrollableContent的滚动事件
+  if (scrollableContent.value) {
+    scrollableContent.value.addEventListener('scroll', handleScroll, { passive: true })
+    onUnmounted(() => {
+      if (scrollableContent.value) {
+        scrollableContent.value.removeEventListener('scroll', handleScroll)
       }
-      onUnmounted(cleanupScroll)
-    }
-  } else {
-    // 监听scrollableContent的滚动事件
-    if (scrollableContent.value) {
-      scrollableContent.value.addEventListener('scroll', handleScroll, { passive: true })
-      
-      const cleanupScroll = () => {
-        if (scrollableContent.value) {
-          scrollableContent.value.removeEventListener('scroll', handleScroll)
-        }
-      }
-      onUnmounted(cleanupScroll)
-    }
+    })
   }
 
   setTimeout(() => {
@@ -3022,17 +2981,11 @@ onMounted(async () => {
       autoPlayVideo()
     })
   }
-
-  adjustMobilePadding()
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize)
   document.removeEventListener('keydown', handleKeydown)
-  if (window.visualViewport) {
-    window.visualViewport.removeEventListener('resize', adjustMobilePadding)
-    window.visualViewport.removeEventListener('scroll', adjustMobilePadding)
-  }
 })
 
 watch(isInputFocused, async (newValue) => {
@@ -3055,14 +3008,6 @@ watch(currentImageIndex, (newIndex) => {
     if (nextIndex < imageList.value.length && imageList.value[nextIndex]) {
       preloadImage(imageList.value[nextIndex])
     }
-  }
-})
-
-watch(showContent, (newValue) => {
-  if (newValue) {
-    setTimeout(() => {
-      adjustMobilePadding()
-    }, 100)
   }
 })
 

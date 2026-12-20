@@ -69,9 +69,7 @@ test('CORS 响应：允许来源的普通请求带允许头，未登记来源不
   assert.equal(denied.headers['access-control-allow-origin'], undefined)
 })
 
-test('畸形 JSON 请求体', {
-  todo: '已知缺陷：body-parser 的 400 被统一错误中间件覆盖成 500'
-}, async () => {
+test('畸形 JSON 请求体', async () => {
   const res = await request(app)
     .post('/api/auth/login')
     .set('Content-Type', 'application/json')
