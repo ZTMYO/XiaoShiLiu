@@ -56,10 +56,14 @@ Windows 推荐使用 PowerShell 脚本：
 其他平台使用 Docker Compose：
 
 ```bash
+docker login ghcr.io            # 私有包首次拉取前登录
+docker compose pull             # 拉取后端、前端 GHCR 镜像和官方 mysql:8.0
 docker compose up -d
-docker compose up -d --build   # 重新构建并启动
+docker compose up -d --build    # 本地代码有改动时重新构建并启动
 ```
 
+> 后端和前端镜像默认使用 `ghcr.io/ZTMYO/xiaoshiliu-{backend,frontend}:master`。在根目录 `.env` 中设置 `IMAGE_TAG=v1.2.3` 可使用对应的版本标签镜像。
+> MySQL 使用官方 `mysql:8.0`，首次启动时会自动执行 [init-database.sql](../express-project/scripts/init-database.sql) 初始化数据库，数据持久化在 `mysql_data` 卷中。
 > 首次在服务器启动前，可先运行 `docker compose config` 校验编排配置是否合法。
 
 ### 4. 访问应用

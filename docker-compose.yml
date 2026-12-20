@@ -2,7 +2,9 @@ name: xiaoshiliu
 
 # 真机部署：
 #   1. 将根目录 .env.docker 复制为 .env，按服务器实际修改（DB密码、JWT、域名等）
-#   2. 执行 docker compose up -d --build
+#   2. 拉取 GHCR 镜像并启动：docker compose pull && docker compose up -d
+#      （本地改动后重新构建：docker compose up -d --build）
+# 后端/前端默认使用 GHCR 的 master 标签，可通过 .env 的 IMAGE_TAG 指定版本标签。
 # 业务配置只需维护根目录这一份 .env，各服务通过 env_file / 变量引用它。
 
 services:
@@ -34,6 +36,7 @@ services:
 
   # 后端API服务
   backend:
+    image: ghcr.io/ZTMYO/xiaoshiliu-backend:${IMAGE_TAG:-master}
     build:
       context: ./express-project
       dockerfile: Dockerfile
@@ -67,6 +70,7 @@ services:
 
   # 前端Web服务
   frontend:
+    image: ghcr.io/ZTMYO/xiaoshiliu-frontend:${IMAGE_TAG:-master}
     build:
       context: ./vue3-project
       dockerfile: Dockerfile
