@@ -2545,6 +2545,28 @@ GET /api/auth/check-user-id?user_id=user001
 }
 ```
 
+### 2. 就緒檢查
+**接口地址**: `GET /api/health/ready`
+**需要認證**: 否
+
+對 MySQL 執行 `SELECT 1`，查詢逾時時間為 `2000ms`。資料庫可用返回 `200`，連線失敗或逾時返回 `503`。`GET /api/health` 保持原行為；`/api/health/ready` 額外驗證資料庫連通性。
+
+**成功響應示例**:
+```json
+{
+  "code": 200,
+  "message": "OK"
+}
+```
+
+**失敗響應示例**:
+```json
+{
+  "code": 503,
+  "message": "Service Unavailable"
+}
+```
+
 ---
 
 ## 搜尋相關接口

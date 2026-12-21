@@ -96,6 +96,16 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// 就绪健康检查：确认数据库可访问
+app.get('/api/health/ready', async (req, res) => {
+  try {
+    await config.pool.query({ sql: 'SELECT 1', timeout: 2000 });
+    res.status(HTTP_STATUS.OK).json({ code: RESPONSE_CODES.SUCCESS, message: 'OK' });
+  } catch (error) {
+    res.status(503).json({ code: 503, message: 'Service Unavailable' });
+  }
+});
+
 // 路由配置
 // 先挂精确路径的专用限流（验证码 GET、注册、邮件验证码发送），再挂宽路径限流
 app.use('/api', apiLimiter);

@@ -2544,6 +2544,28 @@ Collecting and uncollecting are provided by the note endpoints; there is no sepa
 }
 ```
 
+### 2. Readiness Check
+**API Endpoint**: `GET /api/health/ready`
+**Authentication Required**: No
+
+Runs `SELECT 1` against MySQL with a `2000ms` query timeout. Returns `200` when the database is available, or `503` when the connection fails or times out. `GET /api/health` keeps its original behavior; `/api/health/ready` additionally verifies database connectivity.
+
+**Success Response Example**:
+```json
+{
+  "code": 200,
+  "message": "OK"
+}
+```
+
+**Failure Response Example**:
+```json
+{
+  "code": 503,
+  "message": "Service Unavailable"
+}
+```
+
 ---
 
 ## Search-related Interfaces

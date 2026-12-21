@@ -2813,6 +2813,28 @@ Content-Type: application/json
 }
 ```
 
+### 2. 就绪检查
+**接口地址**: `GET /api/health/ready`
+**需要认证**: 否
+
+对 MySQL 执行 `SELECT 1`，查询超时时间为 `2000ms`。数据库可用返回 `200`，连接失败或超时返回 `503`。`GET /api/health` 保持原行为；`/api/health/ready` 额外验证数据库连通性。
+
+**成功响应示例**:
+```json
+{
+  "code": 200,
+  "message": "OK"
+}
+```
+
+**失败响应示例**:
+```json
+{
+  "code": 503,
+  "message": "Service Unavailable"
+}
+```
+
 ---
 
 ## 搜索相关接口
