@@ -1822,13 +1822,13 @@ Content-Type: application/json
 **请求参数**:
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| title | string | 否 | 笔记标题（发布时必填，草稿时可选） |
-| content | string | 否 | 笔记内容（发布时必填，草稿时可选） |
-| category_id | int | 否 | 分类ID（发布时必填，草稿时可选） |
-| images | array | 否 | 图片URL数组（图文笔记使用） |
+| title | string | 否 | 笔记标题（发布时必填，草稿时可选；不传时保留原值） |
+| content | string | 否 | 笔记内容（发布时必填，草稿时可选；不传时保留原值） |
+| category_id | int | 否 | 分类ID（发布时必填，草稿时可选；不传时保留原值） |
+| images | array | 否 | 图片URL数组（图文笔记使用）；不传时保留原图片，传空数组时清空图片 |
 | imageDescriptions | object | 否 | 图片描述映射，形如 `{"图片URL": "描述"}`；写入 post_images.description。不传时后端会沿用库里原有的描述，不会清空 |
 | video | object | 否 | 视频信息对象（视频笔记使用） |
-| tags | array | 否 | 标签名称数组（字符串数组） |
+| tags | array | 否 | 标签名称数组（字符串数组）；不传时保留原标签，传空数组时清空标签 |
 
 > 笔记状态由服务端决定：本接口更新后的笔记固定回到待审核（`status=2`），请求体中的 `status` 会被忽略；草稿请使用「更新草稿」接口。
 
