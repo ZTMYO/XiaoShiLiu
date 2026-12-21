@@ -306,3 +306,40 @@ test('PUT /api/posts/drafts/:id 显式传空值时仍清空标题、内容和分
   assert.equal(hasPostTagWrite(fake.calls), false, '未传 tags 不应改写草稿标签关联或使用次数')
   assert.equal(fake.queryCalls.length, 0)
 })
+
+test('PUT /api/posts/:id 编辑后转入待审核并登记一条 audit 记录', async () => {
+  const fake = installFakePool({ postStatus: 0 })
+
+  const res = await request(app)
+    .put('/api/posts/42')
+    .set('Authorization', AUTH_HEADER)
+    .send({ title: '修改后的标题' })
+
+  assert.equal(res.status, 200)
+  const updateIndex = fake.calls.indexOf(getPostUpdate(fake.calls))
+  assert.equal(getPostUpdate(fake.calls).params[3], '2', '编辑后的笔记状态应为待审核')
+
+  const auditInserts = fake.calls.filter(call => call.sql.startsWith('INSERT INTO audit'))
+  assert.equal(auditInserts.length, 1, '待审核笔记必须恰好登记一条审核记录')
+  assert.deepEqual(
+    auditInserts[0].params,
+    [3, '42', 0],
+    '审核记录应为 type=3、target_id=笔记ID、status=0（待审核）'
+  )
+  assert.ok(
+    fake.calls.indexOf(auditInserts[0]) > updateIndex,
+    '应先更新笔记状态，再登记对应的审核记录'
+  )
+})
+
+test('PUT /api/posts/drafts/:id 保存草稿不登记审核记录', async () => {
+  const fake = installFakePool({ postStatus: 1 })
+
+  const res = await request(app)
+    .put('/api/posts/drafts/42')
+    .set('Authorization', AUTH_HEADER)
+    .send({ title: '只改草稿标题' })
+
+  assert.equal(res.status, 200)
+  assert.equal(includesSql(fake.calls, 'INSERT INTO audit'), false, '草稿不应进入审核队列')
+})
