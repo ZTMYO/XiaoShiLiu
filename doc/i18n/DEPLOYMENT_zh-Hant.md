@@ -262,6 +262,7 @@ node scripts/local-sensitive-word-check.js
 
 ```nginx
 location /api {
+    client_max_body_size 100m;
     proxy_pass http://localhost:3001;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
@@ -300,6 +301,7 @@ server {
 
     # 後端 API 代理
     location /api {
+        client_max_body_size 100m;
         proxy_pass http://localhost:3001/api;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;

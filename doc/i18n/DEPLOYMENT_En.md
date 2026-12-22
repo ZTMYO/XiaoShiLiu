@@ -262,6 +262,7 @@ When the site is behind a reverse proxy such as Nginx (binding a domain / HTTPS)
 
 ```nginx
 location /api {
+    client_max_body_size 100m;
     proxy_pass http://localhost:3001;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
@@ -300,6 +301,7 @@ server {
 
     # Backend API proxy
     location /api {
+        client_max_body_size 100m;
         proxy_pass http://localhost:3001/api;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
