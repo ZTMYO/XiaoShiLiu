@@ -1528,24 +1528,7 @@ GET /api/auth/check-user-id?user_id=user001
 | page | int | No | Page number, default 1 |
 | limit | int | No | Number of items per page, default 20 |
 
-### 6. Collect a Note
-**API Endpoint**: `POST /api/posts/:id/collect`
-**Authentication Required**: Yes
-
-**Path Parameters**:
-| Parameter | Type | Required | Description |
-|------|------|------|------|
-| id | int | Yes | Note ID |
-
-**Response Example**:
-```json
-{
-  "code": 200,
-  "message": "Collection successful"
-}
-```
-
-### 7. Update Note
+### 6. Update Note
 **API Endpoint**: `PUT /api/posts/:id`
 **Authentication Required**: Yes
 
@@ -1601,7 +1584,7 @@ GET /api/auth/check-user-id?user_id=user001
 }
 ```
 
-### 7.1 Update a Draft
+### 6.1 Update a Draft
 **API Endpoint**: `PUT /api/posts/drafts/:id`
 **Authentication Required**: Yes
 
@@ -1621,7 +1604,7 @@ GET /api/auth/check-user-id?user_id=user001
 }
 ```
 
-### 8. Delete Note
+### 7. Delete Note
 **API Endpoint**: `DELETE /api/posts/:id`
 **Authentication Required**: Yes
 
@@ -1638,22 +1621,6 @@ GET /api/auth/check-user-id?user_id=user001
 }
 ```
 
-### 9. Cancel Collecting Note
-**API Endpoint**: `DELETE /api/posts/:id/collect`
-**Authentication Required**: Yes
-
-**Path Parameters**:
-| Parameter | Type | Required | Description |
-|------|------|------|------|
-| id | int | Yes | Note ID |
-
-**Response Example**:
-```json
-{
-  "code": 200,
-  "message": "Collect cancel successfully"
-}
-```
 
 ### 10. Get Draft List
 **API Endpoint**: `GET /api/posts/drafts`
@@ -2450,10 +2417,49 @@ The notification system supports the following types:
 }
 ```
 
-### 2. Collect/Uncollect
-Collecting and uncollecting are provided by the note endpoints; there is no separate `/api/collections` endpoint:
-- Collect: `POST /api/posts/:id/collect` — see "Note-related Interfaces - 6. Collect a Note"
-- Uncollect: `DELETE /api/posts/:id/collect` — see "Note-related Interfaces - 9. Cancel Collecting Note"
+### 2. Collect a Note
+**API Endpoint**: `POST /api/collections/:id`
+**Authentication Required**: Yes
+
+**Function Description**:
+- If the user has not collected the note, perform the collection operation
+- If the user has already collected the note, perform the uncollection operation
+
+**Path Parameters**:
+| Parameter | Type | Required | Description |
+|------|------|------|------|
+| id | int | Yes | Note ID |
+
+**Response Example**:
+```json
+{
+  "code": 200,
+  "message": "Collection successful",
+  "data": {
+    "collected": true
+  }
+}
+```
+
+### 3. Uncollect a Note
+**API Endpoint**: `DELETE /api/collections/:id`
+**Authentication Required**: Yes
+
+**Path Parameters**:
+| Parameter | Type | Required | Description |
+|------|------|------|------|
+| id | int | Yes | Note ID |
+
+**Response Example**:
+```json
+{
+  "code": 200,
+  "message": "Uncollection successful",
+  "data": {
+    "collected": false
+  }
+}
+```
 
 ---
 

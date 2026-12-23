@@ -1793,24 +1793,7 @@ Content-Type: application/json
 | page | int | 否 | 页码，默认1 |
 | limit | int | 否 | 每页数量，默认20 |
 
-### 6. 收藏笔记
-**接口地址**: `POST /api/posts/:id/collect`
-**需要认证**: 是
-
-**路径参数**:
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| id | int | 是 | 笔记ID |
-
-**响应示例**:
-```json
-{
-  "code": 200,
-  "message": "收藏成功"
-}
-```
-
-### 7. 更新笔记
+### 6. 更新笔记
 **接口地址**: `PUT /api/posts/:id`
 **需要认证**: 是
 
@@ -1869,7 +1852,7 @@ Content-Type: application/json
 }
 ```
 
-### 7.1 更新草稿
+### 6.1 更新草稿
 **接口地址**: `PUT /api/posts/drafts/:id`
 **需要认证**: 是
 
@@ -1889,7 +1872,7 @@ Content-Type: application/json
 }
 ```
 
-### 8. 删除笔记
+### 7. 删除笔记
 **接口地址**: `DELETE /api/posts/:id`
 **需要认证**: 是
 
@@ -1906,22 +1889,6 @@ Content-Type: application/json
 }
 ```
 
-### 9. 取消收藏笔记
-**接口地址**: `DELETE /api/posts/:id/collect`
-**需要认证**: 是
-
-**路径参数**:
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| id | int | 是 | 笔记ID |
-
-**响应示例**:
-```json
-{
-  "code": 200,
-  "message": "取消收藏成功"
-}
-```
 
 ### 10. 获取草稿列表
 **接口地址**: `GET /api/posts/drafts`
@@ -2719,10 +2686,49 @@ Content-Type: application/json
 }
 ```
 
-### 2. 收藏/取消收藏
-收藏与取消收藏由笔记接口提供，没有独立的 `/api/collections` 接口：
-- 收藏：`POST /api/posts/:id/collect`，详见「笔记相关接口 - 6. 收藏笔记」
-- 取消收藏：`DELETE /api/posts/:id/collect`，详见「笔记相关接口 - 9. 取消收藏笔记」
+### 2. 收藏笔记
+**接口地址**: `POST /api/collections/:id`
+**需要认证**: 是
+
+**功能说明**:
+- 如果用户未收藏，则执行收藏操作
+- 如果用户已收藏，则执行取消收藏操作
+
+**路径参数**:
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| id | int | 是 | 笔记ID |
+
+**响应示例**:
+```json
+{
+  "code": 200,
+  "message": "收藏成功",
+  "data": {
+    "collected": true
+  }
+}
+```
+
+### 3. 取消收藏笔记
+**接口地址**: `DELETE /api/collections/:id`
+**需要认证**: 是
+
+**路径参数**:
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| id | int | 是 | 笔记ID |
+
+**响应示例**:
+```json
+{
+  "code": 200,
+  "message": "取消收藏成功",
+  "data": {
+    "collected": false
+  }
+}
+```
 
 ---
 

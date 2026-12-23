@@ -1527,24 +1527,7 @@ GET /api/auth/check-user-id?user_id=user001
 | page | int | 否 | 頁碼，預設1 |
 | limit | int | 否 | 每頁數量，預設20 |
 
-### 6. 收藏筆記
-**接口地址**: `POST /api/posts/:id/collect`
-**需要認證**: 是
-
-**路徑參數**:
-| 參數 | 類型 | 必填 | 說明 |
-|------|------|------|------|
-| id | int | 是 | 筆記ID |
-
-**響應示例**:
-```json
-{
-  "code": 200,
-  "message": "收藏成功"
-}
-```
-
-### 7. 更新筆記
+### 6. 更新筆記
 **接口地址**: `PUT /api/posts/:id`
 **需要認證**: 是
 
@@ -1600,7 +1583,7 @@ GET /api/auth/check-user-id?user_id=user001
 }
 ```
 
-### 7.1 更新草稿
+### 6.1 更新草稿
 **接口地址**: `PUT /api/posts/drafts/:id`
 **需要認證**: 是
 
@@ -1620,7 +1603,7 @@ GET /api/auth/check-user-id?user_id=user001
 }
 ```
 
-### 8. 刪除筆記
+### 7. 刪除筆記
 **接口地址**: `DELETE /api/posts/:id`
 **需要認證**: 是
 
@@ -1637,22 +1620,6 @@ GET /api/auth/check-user-id?user_id=user001
 }
 ```
 
-### 9. 取消收藏筆記
-**接口地址**: `DELETE /api/posts/:id/collect`
-**需要認證**: 是
-
-**路徑參數**:
-| 參數 | 類型 | 必填 | 說明 |
-|------|------|------|------|
-| id | int | 是 | 筆記ID |
-
-**響應示例**:
-```json
-{
-  "code": 200,
-  "message": "取消收藏成功"
-}
-```
 
 ### 10. 取得草稿列表
 **接口地址**: `GET /api/posts/drafts`
@@ -2451,10 +2418,49 @@ GET /api/auth/check-user-id?user_id=user001
 }
 ```
 
-### 2. 收藏/取消收藏
-收藏與取消收藏由筆記接口提供，沒有獨立的 `/api/collections` 接口：
-- 收藏：`POST /api/posts/:id/collect`，詳見「筆記相關接口 - 6. 收藏筆記」
-- 取消收藏：`DELETE /api/posts/:id/collect`，詳見「筆記相關接口 - 9. 取消收藏筆記」
+### 2. 收藏筆記
+**接口地址**: `POST /api/collections/:id`
+**需要認證**: 是
+
+**功能說明**:
+- 如果使用者未收藏，則執行收藏操作
+- 如果使用者已收藏，則執行取消收藏操作
+
+**路徑參數**:
+| 參數 | 類型 | 必填 | 說明 |
+|------|------|------|------|
+| id | int | 是 | 筆記ID |
+
+**響應示例**:
+```json
+{
+  "code": 200,
+  "message": "收藏成功",
+  "data": {
+    "collected": true
+  }
+}
+```
+
+### 3. 取消收藏筆記
+**接口地址**: `DELETE /api/collections/:id`
+**需要認證**: 是
+
+**路徑參數**:
+| 參數 | 類型 | 必填 | 說明 |
+|------|------|------|------| 
+| id | int | 是 | 筆記ID |
+
+**響應示例**:
+```json
+{
+  "code": 200,
+  "message": "取消收藏成功",
+  "data": {
+    "collected": false
+  }
+}
+```
 
 ---
 

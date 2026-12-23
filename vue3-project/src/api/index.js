@@ -137,12 +137,12 @@ export const postApi = {
 
   // 收藏笔记
   collectPost(postId) {
-    return request.post(`/posts/${postId}/collect`)
+    return request.post(`/collections/${postId}`)
   },
 
   // 取消收藏笔记
   uncollectPost(postId) {
-    return request.delete(`/posts/${postId}/collect`)
+    return request.delete(`/collections/${postId}`)
   },
 
   // 获取用户笔记
