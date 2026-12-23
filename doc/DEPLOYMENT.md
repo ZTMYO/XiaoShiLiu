@@ -56,10 +56,14 @@ Windows 推荐使用 PowerShell 脚本：
 其他平台使用 Docker Compose：
 
 ```bash
+docker login ghcr.io            # 私有包首次拉取前登录
+docker compose pull             # 拉取后端、前端 GHCR 镜像和官方 mysql:8.0
 docker compose up -d
-docker compose up -d --build   # 重新构建并启动
+docker compose up -d --build    # 本地代码有改动时重新构建并启动
 ```
 
+> 后端和前端镜像默认使用 `ghcr.io/ZTMYO/xiaoshiliu-{backend,frontend}:master`。在根目录 `.env` 中设置 `IMAGE_TAG=v1.2.3` 可使用对应的版本标签镜像。
+> MySQL 使用官方 `mysql:8.0`，首次启动时会自动执行 [init-database.sql](../express-project/scripts/init-database.sql) 初始化数据库，数据持久化在 `mysql_data` 卷中。
 > 首次在服务器启动前，可先运行 `docker compose config` 校验编排配置是否合法。
 
 ### 4. 访问应用
@@ -115,19 +119,38 @@ npm run generate-data  # 生成示例数据（可选）
 npm start              # 启动服务，默认 http://localhost:3001
 ```
 
-已有数据库升级（新增图片描述、评论 root_id、AI 审核字段与任务表）：
+已有数据库升级（新增图片描述、评论 root_id、AI 审核字段与任务表、移除 users.verified、加宽会话令牌字段）：
 
 ```bash
 npm run migrate-image-description   # 图片描述字段与任务表
 npm run migrate-comment-root-id     # 评论 root_id 字段、索引并回填历史回复（幂等）
 npm run migrate-ai-audit            # AI 审核摘要字段、举报 ai_status 与 ai_audit_logs（幂等）
+npm run migrate-drop-users-verified -- --apply  # 校验后删除遗留的 users.verified 字段（不加 --apply 只预览）
+npm run migrate-widen-session-tokens -- --apply  # 将会话表 token、refresh_token 扩为 VARCHAR(512)（不加 --apply 只预览）
 ```
 
 > 评论 `root_id` 是评论接口的必需字段：升级已有数据库时，务必先执行 `migrate-comment-root-id`，再启动新版本后端；Docker 部署对应命令为 `docker compose exec backend node scripts/migrate-comment-root-id.js`。
 >
 > AI 审核相关接口依赖 `migrate-ai-audit` 创建/补齐 `ai_audit_logs` 和 `ai_*` 字段；升级后如启用 AI 审核，再执行该迁移。
+>
+> 认证状态（`verified` / `verified_title`）已统一由 `user_verification` 表派生，后端不再读写 `users.verified`。升级已有数据库时先运行 `npm run migrate-drop-users-verified` 预览校验结果；若提示存在「旧字段已认证但 user_verification 无已通过记录」的用户，先执行 `migrate-audit-to-verification.js` 回填历史认证数据或人工核对，确认无误后再加 `-- --apply` 删除旧字段（确认放弃这些遗留标识时可加 `--force`）。
+>
+> JWT 访问令牌与刷新令牌都携带唯一 `jti`，长度会增加；管理员用户名较长时 token 可超过旧的 255 字符上限。
+>
+> 升级已有数据库时，请先执行 `npm run migrate-widen-session-tokens -- --apply`（不加 `--apply` 只预览），把 `user_sessions`、`admin_sessions` 的 `token`、`refresh_token` 字段扩为 `VARCHAR(512)`，再启动带 `jti` 的新版后端。Docker 部署对应命令为 `docker compose exec backend node scripts/migrate-widen-session-tokens.js --apply`。
 
-> 数据库相关脚本都在 `express-project/scripts/` 下：`init-database.js`（建库建表）、`init-database.sql`（纯 SQL 版，可直接在 MySQL 客户端执行）、`migrate-image-description.js`（已有库补图片描述字段/任务表）、`migrate-comment-root-id.js`（已有库补评论 root_id 并回填历史回复）、`migrate-ai-audit.js`（已有库补 AI 审核字段与评估记录表）、`migrate-media-urls.js`（旧媒体地址迁移到内容寻址路径）、`generate-data.js`（生成示例数据）、`update-sample-images.js`（刷新示例图链接）。
+数据库相关脚本都在 `express-project/scripts/` 下：
+
+- `init-database.js`：建库建表
+- `init-database.sql`：纯 SQL 版，可直接在 MySQL 客户端执行
+- `migrate-image-description.js`：已有库补图片描述字段/任务表
+- `migrate-comment-root-id.js`：已有库补评论 `root_id` 并回填历史回复
+- `migrate-ai-audit.js`：已有库补 AI 审核字段与评估记录表
+- `migrate-media-urls.js`：旧媒体地址迁移到内容寻址路径
+- `migrate-drop-users-verified.js`：校验历史认证数据后删除 `users.verified` 字段
+- `migrate-widen-session-tokens.js`：已有库将会话表 `token`、`refresh_token` 加宽为 `VARCHAR(512)`
+- `generate-data.js`：生成示例数据
+- `update-sample-images.js`：刷新示例图链接
 
 ### 3. 前端配置
 
@@ -297,6 +320,7 @@ node scripts/local-sensitive-word-check.js
 
 ```nginx
 location /api {
+    client_max_body_size 100m;
     proxy_pass http://localhost:3001;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
@@ -337,6 +361,7 @@ server {
 
     # 后端 API 代理
     location /api {
+        client_max_body_size 100m;
         proxy_pass http://localhost:3001/api;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;

@@ -184,6 +184,7 @@ The following features can be turned off via configuration switches or removed b
 - The about page retains the original author attribution and notes "secondary development", and the footer copyright line has been updated
 - In accordance with Section 13 of AGPL-3.0, an entry point for obtaining the complete source code has been provided for online visitors
 - Content related to third-party services that are no longer used has been removed from the about page
+- The operator entity, contact details, and data-handling description have been updated in `doc/USER_AGREEMENT.md`, `doc/PRIVACY_POLICY.md`, and `doc/COMMUNITY_CONVENTION.md` according to the actual deployment
 - The author information in code comments and repository links has been replaced (the attribution part is retained)
 - The default administrator password has been changed (see the [Deployment Guide](DEPLOYMENT_En.md))
 

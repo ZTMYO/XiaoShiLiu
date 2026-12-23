@@ -107,6 +107,8 @@ express-project/
 | `update-sample-images.js` | 批次更新示例圖片連結 |
 | `local-sensitive-word-check.js` | 掃描筆記與評論中的違規詞 |
 | `migrate-audit-to-verification.js` | 將 audit 表中的認證資料遷移到 user_verification |
+| `migrate-drop-users-verified.js` | 校驗歷史認證資料後刪除 `users.verified` 欄位（預設預覽，`--apply` 執行）；認證狀態改由 `user_verification` 派生 |
+| `migrate-widen-session-tokens.js` | 將已有庫 `user_sessions`、`admin_sessions` 的 `token`、`refresh_token` 欄位擴為 `VARCHAR(512)`（預設預覽，`--apply` 執行，冪等） |
 | `違規詞庫.txt` | `local-sensitive-word-check.js` 載入的違規詞詞庫 |
 
 ## 前端頁面與路由

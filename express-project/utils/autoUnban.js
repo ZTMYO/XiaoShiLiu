@@ -11,12 +11,10 @@ const { pool } = require('../config/config');
  */
 const autoUnbanUsers = async () => {
   try {
-    const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
-    
     // 第一步：查询需要自动解封的封禁记录
+    // 用数据库的 NOW() 与 end_time 比较，避免 JS toISOString() 的 UTC 时间与库内 +08 时间错位
     const [banRecords] = await pool.execute(
-      'SELECT id, user_id FROM user_ban WHERE status = 0 AND end_time IS NOT NULL AND end_time < ?',
-      [now]
+      'SELECT id, user_id FROM user_ban WHERE status = 0 AND end_time IS NOT NULL AND end_time < NOW()'
     );
     
     if (banRecords.length > 0) {

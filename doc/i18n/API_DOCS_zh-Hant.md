@@ -1556,13 +1556,13 @@ GET /api/auth/check-user-id?user_id=user001
 **請求參數**:
 | 參數 | 類型 | 必填 | 說明 |
 |------|------|------|------|
-| title | string | 否 | 筆記標題（發佈時必填，草稿時可選） |
-| content | string | 否 | 筆記內容（發佈時必填，草稿時可選） |
-| category_id | int | 否 | 分類ID（發佈時必填，草稿時可選） |
-| images | array | 否 | 圖片URL陣列（圖文筆記使用） |
+| title | string | 否 | 筆記標題（發佈時必填，草稿時可選；不傳時保留原值） |
+| content | string | 否 | 筆記內容（發佈時必填，草稿時可選；不傳時保留原值） |
+| category_id | int | 否 | 分類ID（發佈時必填，草稿時可選；不傳時保留原值） |
+| images | array | 否 | 圖片URL陣列（圖文筆記使用）；不傳時保留原圖片，傳空陣列時清空圖片 |
 | imageDescriptions | object | 否 | 圖片描述映射，形如 `{"圖片URL": "描述"}`，寫入 post_images.description。不傳時沿用資料庫中既有的描述 |
 | video | object | 否 | 視頻資訊物件（視頻筆記使用） |
-| tags | array | 否 | 標籤名稱陣列（字串陣列） |
+| tags | array | 否 | 標籤名稱陣列（字串陣列）；不傳時保留原標籤，傳空陣列時清空標籤 |
 
 > 筆記狀態由服務端決定：此介面更新後的筆記固定回到待審核（`status=2`），請求體中的 `status` 會被忽略；草稿請使用「更新草稿」介面。
 
@@ -2542,6 +2542,28 @@ GET /api/auth/check-user-id?user_id=user001
   "message": "OK",
   "timestamp": "2025-01-15T10:30:00.000Z",
   "uptime": 3600.5
+}
+```
+
+### 2. 就緒檢查
+**接口地址**: `GET /api/health/ready`
+**需要認證**: 否
+
+對 MySQL 執行 `SELECT 1`，查詢逾時時間為 `2000ms`。資料庫可用返回 `200`，連線失敗或逾時返回 `503`。`GET /api/health` 保持原行為；`/api/health/ready` 額外驗證資料庫連通性。
+
+**成功響應示例**:
+```json
+{
+  "code": 200,
+  "message": "OK"
+}
+```
+
+**失敗響應示例**:
+```json
+{
+  "code": 503,
+  "message": "Service Unavailable"
 }
 ```
 

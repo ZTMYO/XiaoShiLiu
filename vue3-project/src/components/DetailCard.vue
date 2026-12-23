@@ -140,9 +140,9 @@
               </video>
             </div>
             <!-- 图片轮播（图文笔记） -->
-            <div v-else-if="imageList && imageList.length > 0" class="mobile-image-container">
-              <div class="mobile-image-slider" :style="{ transform: `translateX(-${currentImageIndex * 100}%)` }"
-                @touchstart="handleTouchStart" @touchmove="handleTouchMove" @touchend="handleTouchEnd">
+            <div v-else-if="imageList && imageList.length > 0" class="mobile-image-container"
+              @touchstart="handleTouchStart" @touchmove="handleTouchMove" @touchend="handleTouchEnd">
+              <div class="mobile-image-slider" :style="{ transform: `translateX(-${currentImageIndex * 100}%)` }">
                 <img v-for="(image, index) in imageList" :key="index" 
                   :src="showContent ? displaySrc(image) : (index === 0 ? displaySrc(props.item.image) : '')" 
                   :alt="`图片 ${index + 1}`"
@@ -779,13 +779,6 @@ const handleAnimationEnd = (event) => {
       // 打开动画结束
       isAnimating.value = false
       showContent.value = true
-      
-      // 模态框模式下，动画结束后调整padding（确保DOM完全渲染）
-      if (!props.pageMode) {
-        nextTick(() => {
-          adjustMobilePadding()
-        })
-      }
     }
   }
 }
@@ -796,12 +789,6 @@ onMounted(() => {
   setTimeout(() => {
     if (!showContent.value) {
       showContent.value = true
-      // pageMode 下，确保内容显示后立即调整padding
-      if (props.pageMode) {
-        nextTick(() => {
-          adjustMobilePadding()
-        })
-      }
     }
   }, 400) // 与动画时长一致
 })
@@ -900,6 +887,7 @@ const authorData = computed(() => {
     name: props.item.nickname || props.item.author || '匿名用户',
     avatar: props.item.user_avatar || props.item.avatar || getDefaultAvatar(userId),
     verified: props.item.verified || props.item.author_verified || 0,
+    verified_title: props.item.verified_title || props.item.author_verified_title || '',
     isFollowing: followState.followed,
     buttonType: followState.buttonType
   }
@@ -2014,7 +2002,9 @@ const getCommentUserHoverConfig = (comment) => {
       let userInfo = {
         avatar: comment.avatar || '',
         nickname: comment.username || `用户${userId}`,
-        bio: '还没有简介'
+        bio: '还没有简介',
+        verified: comment.verified || 0,
+        verified_title: comment.verified_title || ''
       }
 
       try {
@@ -2023,7 +2013,9 @@ const getCommentUserHoverConfig = (comment) => {
           userInfo = {
             avatar: userInfoResponse.data.avatar || comment.avatar || '',
             nickname: userInfoResponse.data.nickname || comment.username || `用户${userId}`,
-            bio: userInfoResponse.data.bio || '还没有简介'
+            bio: userInfoResponse.data.bio || '还没有简介',
+            verified: userInfoResponse.data.verified ?? 0,
+            verified_title: userInfoResponse.data.verified_title ?? ''
           }
         }
       } catch (error) {
@@ -2035,7 +2027,8 @@ const getCommentUserHoverConfig = (comment) => {
         avatar: userInfo.avatar,
         nickname: userInfo.nickname,
         bio: userInfo.bio,
-        verified: comment.verified || false,
+        verified: userInfo.verified,
+        verified_title: userInfo.verified_title,
         followCount: userStats.follow_count || 0,
         fansCount: userStats.fans_count || 0,
         likeAndCollectCount: userStats.likes_and_collects || 0,
@@ -2169,7 +2162,9 @@ const getAuthorUserHoverConfig = () => {
       let userInfo = {
         avatar: authorData.value.avatar || '',
         nickname: authorData.value.name || `用户${userId}`,
-        bio: '还没有简介'
+        bio: '还没有简介',
+        verified: authorData.value.verified || 0,
+        verified_title: authorData.value.verified_title || ''
       }
 
       try {
@@ -2178,7 +2173,9 @@ const getAuthorUserHoverConfig = () => {
           userInfo = {
             avatar: userInfoResponse.data.avatar || authorData.value.avatar || '',
             nickname: userInfoResponse.data.nickname || authorData.value.name || `用户${userId}`,
-            bio: userInfoResponse.data.bio || '还没有简介'
+            bio: userInfoResponse.data.bio || '还没有简介',
+            verified: userInfoResponse.data.verified ?? 0,
+            verified_title: userInfoResponse.data.verified_title ?? ''
           }
         }
       } catch (error) {
@@ -2190,7 +2187,8 @@ const getAuthorUserHoverConfig = () => {
         avatar: userInfo.avatar,
         nickname: userInfo.nickname,
         bio: userInfo.bio,
-        verified: authorData.value.verified || false,
+        verified: userInfo.verified,
+        verified_title: userInfo.verified_title,
         followCount: userStats.follow_count || 0,
         fansCount: userStats.fans_count || 0,
         likeAndCollectCount: userStats.likes_and_collects || 0,
@@ -2691,6 +2689,7 @@ const handleSendComment = async () => {
           username: response.data.nickname || '匿名用户',
           avatar: response.data.user_avatar || getDefaultAvatar(response.data.user_display_id || response.data.user_id),
           verified: response.data.verified || 0, // 认证状态
+          verified_title: response.data.verified_title || '', // 认证称号
           content: response.data.content,
           time: formatTime(response.data.created_at) || '刚刚',
           location: response.data.user_location || response.data.location || '',
@@ -2865,14 +2864,8 @@ const fetchPostDetail = async () => {
 
 const windowWidth = ref(window.innerWidth)
 
-// 移动端使用 sticky 定位，无需动态调整 padding
-const adjustMobilePadding = () => {
-  return
-}
-
 const handleResize = () => {
   windowWidth.value = window.innerWidth
-  adjustMobilePadding()
 }
 
 // 键盘快捷键处理
@@ -2948,36 +2941,14 @@ onMounted(async () => {
     }
   }
 
-  if (window.innerWidth <= 768) {
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', adjustMobilePadding)
-      window.visualViewport.addEventListener('scroll', adjustMobilePadding)
-    }
-    
-    if (scrollableContent.value) {
-      scrollableContent.value.addEventListener('scroll', handleScroll, { passive: true })
-      scrollableContent.value.addEventListener('scroll', adjustMobilePadding)
-      
-      const cleanupScroll = () => {
-        if (scrollableContent.value) {
-          scrollableContent.value.removeEventListener('scroll', handleScroll)
-          scrollableContent.value.removeEventListener('scroll', adjustMobilePadding)
-        }
+  // 监听scrollableContent的滚动事件
+  if (scrollableContent.value) {
+    scrollableContent.value.addEventListener('scroll', handleScroll, { passive: true })
+    onUnmounted(() => {
+      if (scrollableContent.value) {
+        scrollableContent.value.removeEventListener('scroll', handleScroll)
       }
-      onUnmounted(cleanupScroll)
-    }
-  } else {
-    // 监听scrollableContent的滚动事件
-    if (scrollableContent.value) {
-      scrollableContent.value.addEventListener('scroll', handleScroll, { passive: true })
-      
-      const cleanupScroll = () => {
-        if (scrollableContent.value) {
-          scrollableContent.value.removeEventListener('scroll', handleScroll)
-        }
-      }
-      onUnmounted(cleanupScroll)
-    }
+    })
   }
 
   setTimeout(() => {
@@ -3010,17 +2981,11 @@ onMounted(async () => {
       autoPlayVideo()
     })
   }
-
-  adjustMobilePadding()
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize)
   document.removeEventListener('keydown', handleKeydown)
-  if (window.visualViewport) {
-    window.visualViewport.removeEventListener('resize', adjustMobilePadding)
-    window.visualViewport.removeEventListener('scroll', adjustMobilePadding)
-  }
 })
 
 watch(isInputFocused, async (newValue) => {
@@ -3043,14 +3008,6 @@ watch(currentImageIndex, (newIndex) => {
     if (nextIndex < imageList.value.length && imageList.value[nextIndex]) {
       preloadImage(imageList.value[nextIndex])
     }
-  }
-})
-
-watch(showContent, (newValue) => {
-  if (newValue) {
-    setTimeout(() => {
-      adjustMobilePadding()
-    }, 100)
   }
 })
 

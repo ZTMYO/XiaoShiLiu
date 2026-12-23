@@ -153,6 +153,7 @@ async function loadCommentsData(isLoadMore = false) {
         username: item.from_nickname || '未知用户',
         avatar: item.from_avatar || getDefaultAvatar(item.from_user_id),
         verified: item.from_verified || 0,
+        verified_title: item.from_verified_title || '',
         action: item.title || '评论了你的笔记',
         time: formatTime(item.created_at),
         // 纯图片评论的 content 是空字符串（评论仍在），只有 JOIN 不到评论时才是 null
@@ -228,6 +229,7 @@ async function loadLikesData(isLoadMore = false) {
       username: item.from_nickname || '未知用户',
       avatar: item.from_avatar || getDefaultAvatar(item.from_user_id),
       verified: item.from_verified || 0,
+      verified_title: item.from_verified_title || '',
       action: item.title || '点赞了你的内容', // 使用后端返回的正确标题
       time: formatTime(item.created_at),
       postImage: item.post_image || imagePlaceholder,
@@ -345,6 +347,7 @@ async function loadFollowsData(isLoadMore = false) {
         username: item.from_nickname || '未知用户',
         avatar: item.from_avatar || getDefaultAvatar(item.from_user_id),
         verified: item.from_verified || 0,
+        verified_title: item.from_verified_title || '',
         action: actionText,
         time: formatTime(item.created_at),
         followCount: item.follow_count || 0,
@@ -414,6 +417,7 @@ async function loadCollectionsData(isLoadMore = false) {
       username: item.from_nickname || '未知用户',
       avatar: item.from_avatar || getDefaultAvatar(item.from_user_id),
       verified: item.from_verified || 0,
+      verified_title: item.from_verified_title || '',
       action: item.title || '收藏了你的笔记', // 使用后端返回的正确标题
       time: formatTime(item.created_at),
       postImage: item.post_image || imagePlaceholder,
@@ -788,7 +792,8 @@ const getUserHoverConfig = (userId) => {
         isMutual: followStatus.isMutual,
         buttonType: followStatus.buttonType,
         images: userPostImages,
-        verified: 1
+        verified: currentUser?.verified || 0,
+        verified_title: currentUser?.verified_title || ''
       }
 
       return baseInfo

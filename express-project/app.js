@@ -96,6 +96,16 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// 就绪健康检查：确认数据库可访问
+app.get('/api/health/ready', async (req, res) => {
+  try {
+    await config.pool.query({ sql: 'SELECT 1', timeout: 2000 });
+    res.status(HTTP_STATUS.OK).json({ code: RESPONSE_CODES.SUCCESS, message: 'OK' });
+  } catch (error) {
+    res.status(503).json({ code: 503, message: 'Service Unavailable' });
+  }
+});
+
 // 路由配置
 // 先挂精确路径的专用限流（验证码 GET、注册、邮件验证码发送），再挂宽路径限流
 app.use('/api', apiLimiter);
@@ -124,8 +134,12 @@ app.use('/api/system', docsRoutes);
 
 // 错误处理中间件
 app.use((err, req, res, next) => {
-  console.error('服务器错误:', err);
-  res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ code: RESPONSE_CODES.ERROR, message: '服务器内部错误' });
+  const status = err.status || err.statusCode || 500;
+  if (status >= 500) console.error('服务器错误:', err);
+  res.status(status).json({
+    code: status,
+    message: status >= 500 ? '服务器内部错误' : err.message
+  });
 });
 
 // 404 处理

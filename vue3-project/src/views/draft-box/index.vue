@@ -180,7 +180,7 @@ const loadDrafts = async () => {
       page: currentPage.value,
       limit: 10,
       keyword: searchKeyword.value,
-      category_id: selectedCategory.value,
+      category: selectedCategory.value,
       sort: 'created_at',
       user_id: userStore.userInfo.user_id
     }

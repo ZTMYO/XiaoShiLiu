@@ -15,7 +15,7 @@ export const useUserStore = defineStore('user', () => {
 
   // 计算属性
   const isLoggedIn = computed(() => {
-    return !!token.value && (!!userInfo.value || !!localStorage.getItem('userInfo'))
+    return !!token.value && !!userInfo.value
   })
 
   // 登录

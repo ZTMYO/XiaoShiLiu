@@ -17,6 +17,9 @@ COPY . .
 RUN addgroup -g 1001 -S nodejs
 RUN adduser -S nodejs -u 1001
 
+# 提前创建上传目录：新建命名卷首次挂载时会继承该目录的属主，避免 nodejs 用户无写权限
+RUN mkdir -p /app/uploads
+
 # 更改文件所有权
 RUN chown -R nodejs:nodejs /app
 USER nodejs

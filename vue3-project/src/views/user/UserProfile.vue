@@ -257,13 +257,16 @@ onMounted(async () => {
 
     <div class="user-info" v-if="userInfo.nickname">
       <div class="basic-info">
-        <img :src="userInfo.avatar || getDefaultAvatar(userId)" :alt="userInfo.nickname || '用户头像'" class="avatar"
-          @click="previewAvatar" @error="handleAvatarError">
+        <div class="avatar-container">
+          <img :src="userInfo.avatar || getDefaultAvatar(userId)" :alt="userInfo.nickname || '用户头像'" class="avatar"
+            @click="previewAvatar" @error="handleAvatarError">
+          <VerifiedBadge :verified="userInfo?.verified" size="large" class="avatar-verified-badge" />
+        </div>
         <div class="user-basic">
           <div class="user-nickname">
             <span>{{ userInfo?.nickname || '用户' }}</span>
-            <VerifiedBadge :verified="userInfo?.verified" size="large" />
           </div>
+          <div class="verified-title" v-if="userInfo?.verified_title">{{ userInfo.verified_title }}</div>
           <div class="user-content">
             <div class="user-id text-ellipsis">小石榴号：{{ userInfo?.user_id || '' }}</div>
             <div class="user-IP text-ellipsis">IP属地：{{ userInfo?.location || '未知' }}</div>
@@ -408,6 +411,22 @@ onMounted(async () => {
   position: relative;
 }
 
+.avatar-container {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+}
+
+.avatar-verified-badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  z-index: 2;
+  box-shadow: 0 0 0 2px var(--bg-color-primary);
+}
+
 .avatar {
   width: 72px;
   height: 72px;
@@ -432,6 +451,12 @@ onMounted(async () => {
   gap: 6px;
   align-items: center;
   display: flex;
+}
+
+.verified-title {
+  font-size: 12px;
+  color: var(--text-color-primary);
+  line-height: 1.2;
 }
 
 .user-content {

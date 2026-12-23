@@ -302,6 +302,7 @@ function handleUserResults(usersData, page = 1) {
                 userId: user.user_id,
                 avatar: user.avatar,
                 verified: user.verified || 0,
+                verified_title: user.verified_title || '',
                 followers: user.fans_count || 0,
                 posts: user.post_count || 0,
                 isFollowing: user.isFollowing || false,

@@ -310,9 +310,10 @@ router.get('/', optionalAuth, async (req, res) => {
     if (type === 'users') {
       // 搜索用户
       const [userRows] = await pool.execute(
-        `SELECT u.id, u.user_id, u.nickname, u.avatar, u.bio, u.location, u.follow_count, u.fans_count, u.like_count, u.created_at, u.verified,
+        `SELECT u.id, u.user_id, u.nickname, u.avatar, u.bio, u.location, u.follow_count, u.fans_count, u.like_count, u.created_at, COALESCE(uv.type, 0) as verified, uv.title as verified_title,
                 (SELECT COUNT(*) FROM posts WHERE user_id = u.id AND status = 0) as post_count
          FROM users u
+         LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
          WHERE u.nickname LIKE ? OR u.user_id LIKE ? 
          ORDER BY u.created_at DESC 
          LIMIT ? OFFSET ?`,

@@ -213,6 +213,7 @@ const userHoverConfig = computed(() => ({
             nickname: props.user.nickname || `用户${userId}`,
             bio: props.user.bio || '还没有简介',
             verified: props.user.verified || false,
+            verified_title: props.user.verified_title || '',
             followCount: userStats.follow_count || 0,
             fansCount: userStats.fans_count || 0,
             likeAndCollectCount: userStats.likes_and_collects || 0,

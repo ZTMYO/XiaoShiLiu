@@ -18,7 +18,11 @@ const DOC_ITEMS = [
   { name: 'deployment', title: '部署指南', titles: { en: 'Deployment Guide', 'zh-Hant': '部署指南' }, file: 'DEPLOYMENT.md' },
   { name: 'developer', title: '二次开发指南', titles: { en: 'Secondary Development Guide', 'zh-Hant': '二次開發指南' }, file: 'DEVELOPER_GUIDE.md' },
   { name: 'structure', title: '项目结构', titles: { en: 'Project Structure', 'zh-Hant': '項目結構' }, file: 'PROJECT_STRUCTURE.md' },
-  { name: 'database', title: '数据库设计', titles: { en: 'Database Design', 'zh-Hant': '資料庫設計' }, file: 'DATABASE_DESIGN.md' }
+  { name: 'database', title: '数据库设计', titles: { en: 'Database Design', 'zh-Hant': '資料庫設計' }, file: 'DATABASE_DESIGN.md' },
+  // 合规文档与开发文档共用 /doc/<name> 阅读页，正文维护在 doc/ 下
+  { name: 'user-agreement', title: '用户协议', titles: { en: 'User Agreement', 'zh-Hant': '用戶協議' }, file: 'USER_AGREEMENT.md' },
+  { name: 'privacy-policy', title: '隐私政策', titles: { en: 'Privacy Policy', 'zh-Hant': '隱私政策' }, file: 'PRIVACY_POLICY.md' },
+  { name: 'community-convention', title: '社区公约', titles: { en: 'Community Guidelines', 'zh-Hant': '社區公約' }, file: 'COMMUNITY_CONVENTION.md' }
 ];
 
 // 按语言取标题，未提供该语言时回退到简体中文
@@ -35,7 +39,7 @@ function resolveDocDir() {
   const candidates = [
     path.resolve(__dirname, '../../doc'),
     path.resolve(process.cwd(), 'doc'),
-    '/app/doc'
+    '/doc'
   ];
   return candidates.find((dir) => fs.existsSync(dir)) || null;
 }

@@ -18,6 +18,7 @@ export const useCommentStore = defineStore('comment', () => {
         username: reply.nickname || '匿名用户',
         avatar: reply.user_avatar || getDefaultAvatar(reply.user_display_id || reply.user_id),
         verified: reply.verified || 0, // 认证状态
+        verified_title: reply.verified_title || '', // 认证称号
         content: reply.content,
         time: formatTime(reply.created_at),
         location: reply.user_location || reply.location,
@@ -89,6 +90,7 @@ export const useCommentStore = defineStore('comment', () => {
                     username: comment.nickname || '匿名用户',
                     avatar: comment.user_avatar || getDefaultAvatar(comment.user_display_id || comment.user_id),
                     verified: comment.verified || 0, // 认证状态
+                    verified_title: comment.verified_title || '', // 认证称号
                     content: comment.content,
                     time: formatTime(comment.created_at),
                     location: comment.user_location || comment.location,

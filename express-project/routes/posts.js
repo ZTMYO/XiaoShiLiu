@@ -29,9 +29,10 @@ router.get('/', optionalAuth, async (req, res) => {
     const currentUserId = req.user ? req.user.id : null;
 
     let query = `
-      SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, u.verified, c.name as category
+      SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, COALESCE(uv.type, 0) as verified, uv.title as verified_title, c.name as category
       FROM posts p
       LEFT JOIN users u ON p.user_id = u.id
+      LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
       LEFT JOIN categories c ON p.category_id = c.id
       WHERE p.status = 0
     `;
@@ -75,9 +76,10 @@ router.get('/', optionalAuth, async (req, res) => {
 
       if (ids.length) {
         const [full] = await pool.query(
-          `SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, u.verified, c.name as category
+          `SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, COALESCE(uv.type, 0) as verified, uv.title as verified_title, c.name as category
              FROM posts p
              LEFT JOIN users u ON p.user_id = u.id
+             LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
              LEFT JOIN categories c ON p.category_id = c.id
             WHERE p.id IN (?)`,
           [ids]
@@ -106,9 +108,10 @@ router.get('/', optionalAuth, async (req, res) => {
 
       if (ids.length) {
         const [full] = await pool.query(
-          `SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, u.verified, c.name as category
+          `SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, COALESCE(uv.type, 0) as verified, uv.title as verified_title, c.name as category
              FROM posts p
              LEFT JOIN users u ON p.user_id = u.id
+             LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
              LEFT JOIN categories c ON p.category_id = c.id
             WHERE p.id IN (?)`,
           [ids]
@@ -284,9 +287,10 @@ router.get('/drafts', authenticateToken, async (req, res) => {
     const forcedUserId = req.user.id;
 
     let query = `
-      SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, u.verified, c.name as category
+      SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, COALESCE(uv.type, 0) as verified, uv.title as verified_title, c.name as category
       FROM posts p
       LEFT JOIN users u ON p.user_id = u.id
+      LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
       LEFT JOIN categories c ON p.category_id = c.id
       WHERE p.status = ? AND p.user_id = ?
     `;
@@ -420,9 +424,10 @@ router.get('/following', authenticateToken, async (req, res) => {
 
     // 查询关注用户的已发布笔记
     const [rows] = await pool.execute(
-      `SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, u.verified, c.name as category
+      `SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, COALESCE(uv.type, 0) as verified, uv.title as verified_title, c.name as category
        FROM posts p
        LEFT JOIN users u ON p.user_id = u.id
+       LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
        LEFT JOIN categories c ON p.category_id = c.id
        WHERE p.status = 0 AND p.user_id IN (${placeholders})
        ORDER BY p.created_at DESC
@@ -512,9 +517,10 @@ router.get('/:id', optionalAuth, async (req, res) => {
 
     // 获取笔记基本信息
     const [rows] = await pool.execute(
-      `SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, u.verified, c.name as category
+      `SELECT p.*, u.nickname, u.avatar as user_avatar, u.user_id as author_account, u.id as author_auto_id, u.location, COALESCE(uv.type, 0) as verified, uv.title as verified_title, c.name as category
        FROM posts p
        LEFT JOIN users u ON p.user_id = u.id
+       LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
        LEFT JOIN categories c ON p.category_id = c.id
        WHERE p.id = ?`,
       [postId]
@@ -950,9 +956,10 @@ router.get('/:id/comments', optionalAuth, async (req, res) => {
     // 获取顶级评论（parent_id为NULL）：他人只看已过审，本人可看自己的待审/未过审
     const orderBy = sort === 'asc' ? 'ASC' : 'DESC';
     const [rows] = await pool.execute(
-      `SELECT c.*, u.nickname, u.avatar as user_avatar, u.id as user_auto_id, u.user_id as user_display_id, u.location as user_location, u.verified
+      `SELECT c.*, u.nickname, u.avatar as user_avatar, u.id as user_auto_id, u.user_id as user_display_id, u.location as user_location, COALESCE(uv.type, 0) as verified, uv.title as verified_title
        FROM comments c
        LEFT JOIN users u ON c.user_id = u.id
+       LEFT JOIN user_verification uv ON u.id = uv.user_id AND uv.status = 1
        WHERE c.post_id = ? AND c.parent_id IS NULL
          AND (c.status = 1 OR (c.user_id = ? AND c.status IN (0, 2)))
        ORDER BY c.is_pinned DESC, c.created_at ${orderBy}
@@ -1101,16 +1108,9 @@ router.put('/:id', authenticateToken, async (req, res) => {
     const { title, content, category_id, images, video, video_url, cover_url, tags } = req.body;
     const userId = req.user.id;
 
-    // 验证必填字段：草稿以外的更新要求标题、内容和分类不能为空
-    if (status !== POST_STATUS_DRAFT && (!title || !content || !category_id)) {
-      console.log('验证失败 - 必填字段缺失:', { title, content, category_id });
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '发布时标题、内容和分类不能为空' });
-    }
-    const sanitizedContent = content ? sanitizeContent(content) : '';
-
     // 检查笔记是否存在且属于当前用户
     const [postRows] = await pool.execute(
-      'SELECT user_id, type, status FROM posts WHERE id = ?',
+      'SELECT user_id, type, status, title, content, category_id FROM posts WHERE id = ?',
       [postId.toString()]
     );
 
@@ -1122,14 +1122,26 @@ router.put('/:id', authenticateToken, async (req, res) => {
       return res.status(HTTP_STATUS.FORBIDDEN).json({ code: RESPONSE_CODES.FORBIDDEN, message: '无权限修改此笔记' });
     }
 
+    const existingPost = postRows[0];
+    // 只更新请求里出现的字段；缺省字段沿用库里的值，显式传空值才清空
+    const nextTitle = title !== undefined ? (title || '') : existingPost.title;
+    const nextContent = content !== undefined ? sanitizeContent(content || '') : existingPost.content;
+    const nextCategoryId = category_id !== undefined ? (category_id || null) : existingPost.category_id;
+
+    // 验证必填字段：合并缺省字段后，发布侧更新仍要求标题、内容和分类不能为空
+    if (!nextTitle || !nextContent || !nextCategoryId) {
+      console.log('验证失败 - 必填字段缺失:', { title: nextTitle, content: nextContent, category_id: nextCategoryId });
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '发布时标题、内容和分类不能为空' });
+    }
+
     // 更新前的状态：已发布内容编辑后转入待审核，旧索引需要失效
-    const originalStatus = postRows[0].status;
-    const postType = postRows[0].type;
+    const originalStatus = existingPost.status;
+    const postType = existingPost.type;
 
     // 更新笔记基本信息；状态由接口决定，编辑后的发布内容重新进入待审核
     await pool.execute(
       'UPDATE posts SET title = ?, content = ?, category_id = ?, status = ?, ai_verdict = NULL, ai_risk = NULL, ai_confidence = NULL, ai_reason = NULL, ai_evidence = NULL, ai_model = NULL, ai_reviewed_at = NULL WHERE id = ?',
-      [title || '', sanitizedContent, category_id || null, status.toString(), postId.toString()]
+      [nextTitle, nextContent, nextCategoryId, status.toString(), postId.toString()]
     );
 
     // 用户整改后重新提交会开启新的审核周期，旧举报信息不再挂到本轮队列
@@ -1196,8 +1208,8 @@ router.put('/:id', authenticateToken, async (req, res) => {
           }
         }
       }
-    } else {
-      // 图文笔记：删除原有图片并插入新的
+    } else if (images !== undefined) {
+      // 图文笔记：只在请求携带 images 时同步图片；未传时保留原图片及其描述
       // 前端不一定回传描述（比如只改了个标题），先留一份原有的，没给就沿用，别把描述弄丢
       const [oldImageRows] = await pool.execute(
         `SELECT id, image_url, description, description_status, description_model,
@@ -1254,54 +1266,57 @@ router.put('/:id', authenticateToken, async (req, res) => {
       }
     }
 
-    // 获取原有标签列表（在删除前）
-    const [oldTagsResult] = await pool.execute(
-      'SELECT t.id, t.name FROM tags t JOIN post_tags pt ON t.id = pt.tag_id WHERE pt.post_id = ?',
-      [postId.toString()]
-    );
-    const oldTags = oldTagsResult.map(tag => tag.name);
-    const oldTagIds = new Map(oldTagsResult.map(tag => [tag.name, tag.id]));
+    // 只在请求携带 tags 时同步标签；未传时保留原标签关联及使用次数
+    if (tags !== undefined) {
+      // 获取原有标签列表（在删除前）
+      const [oldTagsResult] = await pool.execute(
+        'SELECT t.id, t.name FROM tags t JOIN post_tags pt ON t.id = pt.tag_id WHERE pt.post_id = ?',
+        [postId.toString()]
+      );
+      const oldTags = oldTagsResult.map(tag => tag.name);
+      const oldTagIds = new Map(oldTagsResult.map(tag => [tag.name, tag.id]));
 
-    // 新标签列表
-    const newTags = tags || [];
+      // 新标签列表
+      const newTags = tags || [];
 
-    // 找出需要删除的标签（在旧标签中但不在新标签中）
-    const tagsToRemove = oldTags.filter(tagName => !newTags.includes(tagName));
+      // 找出需要删除的标签（在旧标签中但不在新标签中）
+      const tagsToRemove = oldTags.filter(tagName => !newTags.includes(tagName));
 
-    // 找出需要新增的标签（在新标签中但不在旧标签中）
-    const tagsToAdd = newTags.filter(tagName => !oldTags.includes(tagName));
+      // 找出需要新增的标签（在新标签中但不在旧标签中）
+      const tagsToAdd = newTags.filter(tagName => !oldTags.includes(tagName));
 
-    // 删除原有标签关联
-    await pool.execute('DELETE FROM post_tags WHERE post_id = ?', [postId.toString()]);
+      // 删除原有标签关联
+      await pool.execute('DELETE FROM post_tags WHERE post_id = ?', [postId.toString()]);
 
-    // 减少已删除标签的使用次数
-    for (const tagName of tagsToRemove) {
-      const tagId = oldTagIds.get(tagName);
-      if (tagId) {
-        await pool.execute('UPDATE tags SET use_count = GREATEST(use_count - 1, 0) WHERE id = ?', [tagId]);
-      }
-    }
-
-    // 处理新标签
-    if (newTags.length > 0) {
-      for (const tagName of newTags) {
-        // 检查标签是否存在，不存在则创建
-        let [tagRows] = await pool.execute('SELECT id FROM tags WHERE name = ?', [tagName]);
-        let tagId;
-
-        if (tagRows.length === 0) {
-          const [tagResult] = await pool.execute('INSERT INTO tags (name) VALUES (?)', [tagName]);
-          tagId = tagResult.insertId;
-        } else {
-          tagId = tagRows[0].id;
+      // 减少已删除标签的使用次数
+      for (const tagName of tagsToRemove) {
+        const tagId = oldTagIds.get(tagName);
+        if (tagId) {
+          await pool.execute('UPDATE tags SET use_count = GREATEST(use_count - 1, 0) WHERE id = ?', [tagId]);
         }
+      }
 
-        // 关联笔记和标签
-        await pool.execute('INSERT INTO post_tags (post_id, tag_id) VALUES (?, ?)', [postId, tagId]);
+      // 处理新标签
+      if (newTags.length > 0) {
+        for (const tagName of newTags) {
+          // 检查标签是否存在，不存在则创建
+          let [tagRows] = await pool.execute('SELECT id FROM tags WHERE name = ?', [tagName]);
+          let tagId;
 
-        // 只对新增的标签增加使用次数（不在旧标签列表中的）
-        if (tagsToAdd.includes(tagName)) {
-          await pool.execute('UPDATE tags SET use_count = use_count + 1 WHERE id = ?', [tagId]);
+          if (tagRows.length === 0) {
+            const [tagResult] = await pool.execute('INSERT INTO tags (name) VALUES (?)', [tagName]);
+            tagId = tagResult.insertId;
+          } else {
+            tagId = tagRows[0].id;
+          }
+
+          // 关联笔记和标签
+          await pool.execute('INSERT INTO post_tags (post_id, tag_id) VALUES (?, ?)', [postId, tagId]);
+
+          // 只对新增的标签增加使用次数（不在旧标签列表中的）
+          if (tagsToAdd.includes(tagName)) {
+            await pool.execute('UPDATE tags SET use_count = use_count + 1 WHERE id = ?', [tagId]);
+          }
         }
       }
     }
@@ -1334,16 +1349,9 @@ router.put('/drafts/:id', authenticateToken, async (req, res) => {
     const { title, content, category_id, images, video, video_url, cover_url, tags } = req.body;
     const userId = req.user.id;
 
-    // 验证必填字段：草稿以外的更新要求标题、内容和分类不能为空
-    if (status !== POST_STATUS_DRAFT && (!title || !content || !category_id)) {
-      console.log('验证失败 - 必填字段缺失:', { title, content, category_id });
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ code: RESPONSE_CODES.VALIDATION_ERROR, message: '发布时标题、内容和分类不能为空' });
-    }
-    const sanitizedContent = content ? sanitizeContent(content) : '';
-
     // 检查笔记是否存在且属于当前用户
     const [postRows] = await pool.execute(
-      'SELECT user_id, type, status FROM posts WHERE id = ?',
+      'SELECT user_id, type, status, title, content, category_id FROM posts WHERE id = ?',
       [postId.toString()]
     );
 
@@ -1355,14 +1363,20 @@ router.put('/drafts/:id', authenticateToken, async (req, res) => {
       return res.status(HTTP_STATUS.FORBIDDEN).json({ code: RESPONSE_CODES.FORBIDDEN, message: '无权限修改此笔记' });
     }
 
+    const existingPost = postRows[0];
+    // 草稿允许空字段，但仍要区分“没传”和“显式清空”：没传就沿用原值
+    const nextTitle = title !== undefined ? (title || '') : existingPost.title;
+    const nextContent = content !== undefined ? sanitizeContent(content || '') : existingPost.content;
+    const nextCategoryId = category_id !== undefined ? (category_id || null) : existingPost.category_id;
+
     // 更新前的状态：发布态撤回为草稿时，旧索引需要失效
-    const originalStatus = postRows[0].status;
-    const postType = postRows[0].type;
+    const originalStatus = existingPost.status;
+    const postType = existingPost.type;
 
     // 更新笔记基本信息；状态由接口决定，编辑后的发布内容重新进入待审核
     await pool.execute(
       'UPDATE posts SET title = ?, content = ?, category_id = ?, status = ?, ai_verdict = NULL, ai_risk = NULL, ai_confidence = NULL, ai_reason = NULL, ai_evidence = NULL, ai_model = NULL, ai_reviewed_at = NULL WHERE id = ?',
-      [title || '', sanitizedContent, category_id || null, status.toString(), postId.toString()]
+      [nextTitle, nextContent, nextCategoryId, status.toString(), postId.toString()]
     );
 
     // 用户整改后重新提交会开启新的审核周期，旧举报信息不再挂到本轮队列
@@ -1429,8 +1443,8 @@ router.put('/drafts/:id', authenticateToken, async (req, res) => {
           }
         }
       }
-    } else {
-      // 图文笔记：删除原有图片并插入新的
+    } else if (images !== undefined) {
+      // 图文笔记：只在请求携带 images 时同步图片；未传时保留原图片及其描述
       // 前端不一定回传描述（比如只改了个标题），先留一份原有的，没给就沿用，别把描述弄丢
       const [oldImageRows] = await pool.execute(
         'SELECT image_url, description FROM post_images WHERE post_id = ?', [postId.toString()]);
@@ -1461,54 +1475,57 @@ router.put('/drafts/:id', authenticateToken, async (req, res) => {
       }
     }
 
-    // 获取原有标签列表（在删除前）
-    const [oldTagsResult] = await pool.execute(
-      'SELECT t.id, t.name FROM tags t JOIN post_tags pt ON t.id = pt.tag_id WHERE pt.post_id = ?',
-      [postId.toString()]
-    );
-    const oldTags = oldTagsResult.map(tag => tag.name);
-    const oldTagIds = new Map(oldTagsResult.map(tag => [tag.name, tag.id]));
+    // 只在请求携带 tags 时同步标签；未传时保留原标签关联及使用次数
+    if (tags !== undefined) {
+      // 获取原有标签列表（在删除前）
+      const [oldTagsResult] = await pool.execute(
+        'SELECT t.id, t.name FROM tags t JOIN post_tags pt ON t.id = pt.tag_id WHERE pt.post_id = ?',
+        [postId.toString()]
+      );
+      const oldTags = oldTagsResult.map(tag => tag.name);
+      const oldTagIds = new Map(oldTagsResult.map(tag => [tag.name, tag.id]));
 
-    // 新标签列表
-    const newTags = tags || [];
+      // 新标签列表
+      const newTags = tags || [];
 
-    // 找出需要删除的标签（在旧标签中但不在新标签中）
-    const tagsToRemove = oldTags.filter(tagName => !newTags.includes(tagName));
+      // 找出需要删除的标签（在旧标签中但不在新标签中）
+      const tagsToRemove = oldTags.filter(tagName => !newTags.includes(tagName));
 
-    // 找出需要新增的标签（在新标签中但不在旧标签中）
-    const tagsToAdd = newTags.filter(tagName => !oldTags.includes(tagName));
+      // 找出需要新增的标签（在新标签中但不在旧标签中）
+      const tagsToAdd = newTags.filter(tagName => !oldTags.includes(tagName));
 
-    // 删除原有标签关联
-    await pool.execute('DELETE FROM post_tags WHERE post_id = ?', [postId.toString()]);
+      // 删除原有标签关联
+      await pool.execute('DELETE FROM post_tags WHERE post_id = ?', [postId.toString()]);
 
-    // 减少已删除标签的使用次数
-    for (const tagName of tagsToRemove) {
-      const tagId = oldTagIds.get(tagName);
-      if (tagId) {
-        await pool.execute('UPDATE tags SET use_count = GREATEST(use_count - 1, 0) WHERE id = ?', [tagId]);
-      }
-    }
-
-    // 处理新标签
-    if (newTags.length > 0) {
-      for (const tagName of newTags) {
-        // 检查标签是否存在，不存在则创建
-        let [tagRows] = await pool.execute('SELECT id FROM tags WHERE name = ?', [tagName]);
-        let tagId;
-
-        if (tagRows.length === 0) {
-          const [tagResult] = await pool.execute('INSERT INTO tags (name) VALUES (?)', [tagName]);
-          tagId = tagResult.insertId;
-        } else {
-          tagId = tagRows[0].id;
+      // 减少已删除标签的使用次数
+      for (const tagName of tagsToRemove) {
+        const tagId = oldTagIds.get(tagName);
+        if (tagId) {
+          await pool.execute('UPDATE tags SET use_count = GREATEST(use_count - 1, 0) WHERE id = ?', [tagId]);
         }
+      }
 
-        // 关联笔记和标签
-        await pool.execute('INSERT INTO post_tags (post_id, tag_id) VALUES (?, ?)', [postId, tagId]);
+      // 处理新标签
+      if (newTags.length > 0) {
+        for (const tagName of newTags) {
+          // 检查标签是否存在，不存在则创建
+          let [tagRows] = await pool.execute('SELECT id FROM tags WHERE name = ?', [tagName]);
+          let tagId;
 
-        // 只对新增的标签增加使用次数（不在旧标签列表中的）
-        if (tagsToAdd.includes(tagName)) {
-          await pool.execute('UPDATE tags SET use_count = use_count + 1 WHERE id = ?', [tagId]);
+          if (tagRows.length === 0) {
+            const [tagResult] = await pool.execute('INSERT INTO tags (name) VALUES (?)', [tagName]);
+            tagId = tagResult.insertId;
+          } else {
+            tagId = tagRows[0].id;
+          }
+
+          // 关联笔记和标签
+          await pool.execute('INSERT INTO post_tags (post_id, tag_id) VALUES (?, ?)', [postId, tagId]);
+
+          // 只对新增的标签增加使用次数（不在旧标签列表中的）
+          if (tagsToAdd.includes(tagName)) {
+            await pool.execute('UPDATE tags SET use_count = use_count + 1 WHERE id = ?', [tagId]);
+          }
         }
       }
     }

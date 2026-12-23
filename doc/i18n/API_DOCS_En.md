@@ -1557,13 +1557,13 @@ GET /api/auth/check-user-id?user_id=user001
 **Request Parameters**:
 | Parameter | Type | Required | Description |
 |------|------|------|------|
-| title | string | No | Note Title (required when publishing, optional when drafting) |
-| content | string | No | Note Content (required when publishing, optional when drafting) |
-| category_id | int | No | Category ID (required when publishing, optional when drafting) |
-| images | array | No | Array of Image URLs (for image-text notes) |
+| title | string | No | Note Title (required when publishing, optional when drafting; omit to keep the existing value) |
+| content | string | No | Note Content (required when publishing, optional when drafting; omit to keep the existing value) |
+| category_id | int | No | Category ID (required when publishing, optional when drafting; omit to keep the existing value) |
+| images | array | No | Array of Image URLs (for image-text notes). Omit to keep existing images; pass an empty array to clear them |
 | imageDescriptions | object | No | Map of image URL to description, written into post_images.description. If omitted, the existing description is kept |
 | video | object | No | Video info object (for video notes) |
-| tags | array | No | Array of Tag Names (string array) |
+| tags | array | No | Array of Tag Names (string array). Omit to keep existing tags; pass an empty array to clear them |
 
 > Post status is decided by the server: updated notes return to pending review (`status=2`); any `status` in the request body is ignored. Use "Update a Draft" for drafts.
 
@@ -2541,6 +2541,28 @@ Collecting and uncollecting are provided by the note endpoints; there is no sepa
   "message": "OK",
   "timestamp": "2025-01-15T10:30:00.000Z",
   "uptime": 3600.5
+}
+```
+
+### 2. Readiness Check
+**API Endpoint**: `GET /api/health/ready`
+**Authentication Required**: No
+
+Runs `SELECT 1` against MySQL with a `2000ms` query timeout. Returns `200` when the database is available, or `503` when the connection fails or times out. `GET /api/health` keeps its original behavior; `/api/health/ready` additionally verifies database connectivity.
+
+**Success Response Example**:
+```json
+{
+  "code": 200,
+  "message": "OK"
+}
+```
+
+**Failure Response Example**:
+```json
+{
+  "code": 503,
+  "message": "Service Unavailable"
 }
 ```
 

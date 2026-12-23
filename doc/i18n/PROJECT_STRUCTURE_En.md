@@ -107,6 +107,8 @@ In addition, the `GET /api/health` health check is defined directly in `app.js` 
 | `update-sample-images.js` | Batch update sample image links |
 | `local-sensitive-word-check.js` | Scan posts and comments for sensitive words |
 | `migrate-audit-to-verification.js` | Migrate verification data from the audit table into user_verification |
+| `migrate-drop-users-verified.js` | Validate legacy verification data, then drop `users.verified` (preview by default, `--apply` to execute); verification is now derived from `user_verification` |
+| `migrate-widen-session-tokens.js` | Widen `token` and `refresh_token` in `user_sessions` and `admin_sessions` to `VARCHAR(512)` on an existing database (preview by default, `--apply` to execute, idempotent) |
 | `违规词库.txt` | Sensitive word list loaded by `local-sensitive-word-check.js` |
 
 ## Frontend Pages and Routes
