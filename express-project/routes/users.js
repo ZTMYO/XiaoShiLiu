@@ -1653,15 +1653,9 @@ router.delete('/verification/revoke', authenticateToken, async (req, res) => {
       });
     }
 
-    // 删除认证申请记录
+    // 删除认证申请记录；audit 中的认证审核记录属于审计历史，撤回时不删除
     await pool.execute(
       'DELETE FROM user_verification WHERE user_id = ?',
-      [userId.toString()]
-    );
-
-    // 同时删除audit表中的相关记录
-    await pool.execute(
-      'DELETE FROM audit WHERE target_id = ?',
       [userId.toString()]
     );
 

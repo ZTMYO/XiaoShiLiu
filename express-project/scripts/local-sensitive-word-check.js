@@ -77,6 +77,19 @@ function getSensitiveWordsSnapshot() {
   return [...sensitiveWords]
 }
 
+// 匹配前的统一归一化：
+// 1. 只剥离标签本身（含属性），保留标签内的可见文本。不能整段删除 mention 链接，
+//    否则 <a class="mention-link">@色</a>情 里可见的 "@色" 会被丢弃，只剩 "情"，形成绕过；
+// 2. 去掉零宽空格、零宽连接符、方向控制符等不可见格式字符，避免 "敏\u200b感" 这类写法绕过；
+// 3. 移除全部空白并统一小写，避免空格插字绕过。
+function normalizeForMatch(text) {
+  return String(text)
+    .replace(/<[^>]*>/g, '')
+    .replace(/\p{Cf}/gu, '')
+    .replace(/\s+/g, '')
+    .toLowerCase()
+}
+
 // 提取文本命中的所有违规词（用于审核预览高亮，可多处命中）
 function findSensitiveWords(text) {
   if (!text || text.trim() === '') return []
@@ -85,14 +98,9 @@ function findSensitiveWords(text) {
   const violationMarks = ['违规昵称', '违规内容', '违规标题', '违规评论', '违规标签']
   if (violationMarks.includes(text.trim())) return []
 
-  // @提及是站内允许的写法，整体剔除后再剥离其余标签，
-  // 避免把标签属性（如 mention 链接的 data-user-id）当成内容匹配
-  const textForKeywords = text
-    .replace(/<a[^>]*mention-link[^>]*>[\s\S]*?<\/a>/gi, '')
-    .replace(/<[^>]*>/g, '')
-  const textLower = textForKeywords.toLowerCase().replace(/\s+/g, '')
+  const textLower = normalizeForMatch(text)
 
-  return sensitiveWords.filter(word => word && textLower.includes(word.toLowerCase().replace(/\s+/g, '')))
+  return sensitiveWords.filter(word => word && textLower.includes(normalizeForMatch(word)))
 }
 
 /**
@@ -106,15 +114,12 @@ function findSensitiveWordMatches(text) {
   const violationMarks = ['违规昵称', '违规内容', '违规标题', '违规评论', '违规标签']
   if (violationMarks.includes(text.trim())) return []
 
-  const textForKeywords = text
-    .replace(/<a[^>]*mention-link[^>]*>[\s\S]*?<\/a>/gi, '')
-    .replace(/<[^>]*>/g, '')
-  const haystack = textForKeywords.toLowerCase().replace(/\s+/g, '')
+  const haystack = normalizeForMatch(text)
   if (!haystack) return []
 
   const candidates = []
   for (const word of sensitiveWords) {
-    const needle = word ? word.toLowerCase().replace(/\s+/g, '') : ''
+    const needle = word ? normalizeForMatch(word) : ''
     if (!needle) continue
 
     let from = 0

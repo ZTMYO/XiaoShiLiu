@@ -20,8 +20,6 @@ services:
       MYSQL_USER: ${DB_USER:-xiaoshiliu_user}
       MYSQL_PASSWORD: ${DB_PASSWORD:-123456}
       TZ: Asia/Shanghai
-    ports:
-      - "3307:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       - ./express-project/scripts/init-database.sql:/docker-entrypoint-initdb.d/init.sql
